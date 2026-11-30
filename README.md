@@ -1,4 +1,4 @@
-# SOC Service Status Monitor — v1.9.9 (Phishing Reporter · Reportante)
+# SOC Service Status Monitor — v1.10.0 (Phishing Reporter · corrección de validación)
 
 Panel web de consulta del estado de plataformas y de inteligencia pública de ciberamenazas. Esta entrega corrige la navegación de la interfaz modular.
 
@@ -330,3 +330,10 @@ El campo visible de persona responsable se denomina «Reportante». Se retiró l
 
 ## Phishing Reporter v1.9.9
 Se renombró el campo de responsable del reporte como Reportante y Correo del analista como Correo del reportante. Se eliminó la referencia interna/referencia interna del formulario, historial, filtros, exportaciones y datos enviados a los portales. La importación de respaldos antiguos conserva compatibilidad con los campos históricos, sin volver a mostrarlos.
+
+
+## Phishing Reporter v1.10.0
+- Corregida la validación del correo para Cloudflare; ahora admite direcciones válidas normales.
+- La validación señala y enfoca el campo específico que falta o tiene formato incorrecto.
+- Si todas las URLs de los vendors seleccionados están repetidas en el historial, se explica cómo habilitar una nueva gestión justificada.
+- Se conserva la protección contra reportes duplicados.

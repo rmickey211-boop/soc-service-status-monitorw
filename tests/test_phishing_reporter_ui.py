@@ -166,3 +166,19 @@ def test_phishing_form_uses_reporter_and_removes_internal_ticket_reference():
     assert 'reference:preparedPayload.reference' not in js
     assert 'record.reference' not in js
     assert 'const headers = ["id","batchId","createdAt","updatedAt","vendor","vendorName","portalUrl","workflowType","status","url","host","brand","reporter","category","description"' in js
+
+
+def test_cloudflare_email_validation_accepts_normal_email_and_explains_rejections():
+    _, _, js = _sources()
+    assert r"/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(email)" in js
+    assert "El Correo del reportante no tiene un formato válido" in js
+    assert 'emailField.focus()' in js
+    assert 'emailField.scrollIntoView' in js
+
+
+def test_duplicate_only_batches_explain_why_vendor_buttons_are_disabled():
+    _, _, js = _sources()
+    assert "allSelectedVendorsBlockedByDuplicates" in js
+    assert "No se habilitaron los portales porque las" in js
+    assert "activa “Permitir repetir URLs ya registradas” y vuelve a validar" in js
+    assert "Bloqueado por historial" in js

@@ -1526,7 +1526,7 @@ loadExecutiveDashboard();
     else if (needsOneByOne && openedUrls.length) status.textContent = `Portal preparado para ${openedUrls.length}/${urls.length} URL(s) · completa cada gestión antes de confirmar`;
     else if (state.opened) status.textContent = "Portal abierto · pendiente de confirmación manual";
     else if (state.blocked) status.textContent = "El navegador bloqueó la pestaña · intenta nuevamente";
-    else if (!urls.length && duplicateCount) status.textContent = `Sin URLs nuevas · ${duplicateCount} repetida(s) omitida(s)`;
+    else if (!urls.length && duplicateCount) status.textContent = `Bloqueado por historial · ${duplicateCount} URL(s) repetida(s) · activa “Permitir repetir” si corresponde`;
     else if (state.copied) status.textContent = `Datos copiados · sin enviar${duplicateCount ? ` · ${duplicateCount} repetida(s) omitida(s)` : ""}`;
     else if (urls.length) status.textContent = `Preparado · ${urls.length} URL(s)${duplicateCount ? ` nueva(s), ${duplicateCount} repetida(s) omitida(s)` : ""}`;
     else status.textContent = "Prepara un lote para comenzar";
@@ -1727,13 +1727,41 @@ loadExecutiveDashboard();
       return;
     }
     if (selected.some(card => card.dataset.vendor === "cloudflare")) {
-      const reporter = $p("phishingReporter").value.trim();
-      const email = $p("phishingEmail").value.trim();
-      const description = $p("phishingDescription").value.trim();
-      const validEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
-      if (!reporter || !validEmail || !description) {
-        feedback.textContent = "Para Cloudflare completa Reportante, Correo del reportante (correo individual válido) y Descripción / evidencia. Los demás campos opcionales de Cloudflare quedarán vacíos.";
+      const reporterField = $p("phishingReporter");
+      const emailField = $p("phishingEmail");
+      const descriptionField = $p("phishingDescription");
+      const reporter = reporterField.value.trim();
+      const email = emailField.value.trim();
+      const description = descriptionField.value.trim();
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(email);
+
+      // Indicate the exact missing field so the analyst can correct it without guessing.
+      if (!reporter) {
+        feedback.textContent = "Cloudflare está seleccionado: completa el campo Reportante.";
         feedback.className = "phishing-feedback error";
+        reporterField.focus();
+        reporterField.scrollIntoView({behavior:"smooth",block:"center"});
+        return;
+      }
+      if (!email) {
+        feedback.textContent = "Cloudflare está seleccionado: completa el Correo del reportante.";
+        feedback.className = "phishing-feedback error";
+        emailField.focus();
+        emailField.scrollIntoView({behavior:"smooth",block:"center"});
+        return;
+      }
+      if (!validEmail) {
+        feedback.textContent = "El Correo del reportante no tiene un formato válido. Revisa que incluya usuario, @ y dominio (ejemplo: nombre@empresa.cl).";
+        feedback.className = "phishing-feedback error";
+        emailField.focus();
+        emailField.scrollIntoView({behavior:"smooth",block:"center"});
+        return;
+      }
+      if (!description) {
+        feedback.textContent = "Cloudflare está seleccionado: completa Descripción / evidencia.";
+        feedback.className = "phishing-feedback error";
+        descriptionField.focus();
+        descriptionField.scrollIntoView({behavior:"smooth",block:"center"});
         return;
       }
     }
@@ -1798,8 +1826,14 @@ loadExecutiveDashboard();
     });
     saveHistory();
     const dupTotal = duplicatesFound.length;
-    if (dupTotal && !allowDuplicates) {
-      feedback.textContent = `${valid.length} URL(s) válidas. Se detectaron ${dupTotal} coincidencia(s) URL/vendor en el historial; se omitieron para evitar reportes duplicados. Revisa cada vendor. Activa “Permitir repetir” para una nueva gestión justificada.`;
+    const allSelectedVendorsBlockedByDuplicates = selected.length > 0 &&
+      selected.every(card => !(vendorUrls[card.dataset.vendor] || []).length) &&
+      selected.some(card => (duplicateCounts[card.dataset.vendor] || 0) > 0);
+    if (allSelectedVendorsBlockedByDuplicates) {
+      feedback.textContent = `No se habilitaron los portales porque las ${valid.length} URL(s) ya figuran en el historial para todos los vendors seleccionados. Si corresponde una nueva gestión por evidencia o actualización, activa “Permitir repetir URLs ya registradas” y vuelve a validar.`;
+      feedback.className = "phishing-feedback warning";
+    } else if (dupTotal && !allowDuplicates) {
+      feedback.textContent = `${valid.length} URL(s) válidas. ${dupTotal} coincidencia(s) URL/vendor en el historial se omitieron para evitar reportes duplicados. Los vendors sin duplicados sí quedan habilitados. Para repetir una gestión justificada, activa “Permitir repetir URLs ya registradas” y vuelve a validar.`;
       feedback.className = "phishing-feedback warning";
     } else {
       feedback.textContent = `${valid.length} URL(s) válidas y listas. ${rawLines.length - valid.length} duplicado(s) idéntico(s) eliminado(s) del lote.${dupTotal ? ` Se incluyeron ${dupTotal} repetición(es) históricas por autorización del reportante.` : ""}`;

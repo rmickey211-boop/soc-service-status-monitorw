@@ -35,3 +35,8 @@ Version 1.9.9: renombrado Analista -> Reportante en Phishing URL Reporter y cont
 Version 1.9.9: Reportante / Correo del reportante; retirada referencia interna/ticket de formulario, historial, exportación y payload. Compatibilidad de lectura con respaldos antiguos. Validación estática y tests pendientes de ejecución.
 Pruebas de regresión de v1.9.9: suite completa ejecutada después de actualizar expectativas de interfaz y versión.
 Resultado final v1.9.9: 95 pruebas aprobadas, 2 advertencias deprecación FastAPI no bloqueantes. Node --check validado para app.js, autofill.js y bridge.js.
+
+
+v1.10.0: corregida expresión de validación del correo Cloudflare; feedback por campo, foco automático y guía explícita cuando las URLs están bloqueadas por historial. Pruebas de regresión incluidas.
+
+Validación final v1.10.0: 97 pruebas aprobadas (2 advertencias deprecación FastAPI no bloqueantes). Syntax-check JS aprobado para app, bridge y autofill. Verificada regex Cloudflare con correo estándar por Node.

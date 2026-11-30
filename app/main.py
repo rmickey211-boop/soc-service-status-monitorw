@@ -20,7 +20,7 @@ CONFIG_PATH = BASE / "config.json"
 DB_PATH = os.getenv("DATABASE_PATH", str(BASE / "data" / "status_monitor.db"))
 TIMEOUT = 12
 HEADERS = {"User-Agent": "SOC-Service-Status-Monitor/1.9 (+public status and threat intelligence)"}
-APP_VERSION = "1.9.9-reporter"
+APP_VERSION = "1.10.0-validator-fix"
 APP_STARTED_AT = datetime.now(timezone.utc).isoformat()
 app = FastAPI(title="SOC Service Status Monitor", version=APP_VERSION)
 app.mount("/static", StaticFiles(directory=str(BASE / "app" / "static")), name="static")
