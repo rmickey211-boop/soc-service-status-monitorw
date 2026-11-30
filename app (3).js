@@ -1374,14 +1374,14 @@ loadExecutiveDashboard();
   const statuses = {
     prepared: "Preparado · pendiente",
     portal_opened: "Portal abierto · pendiente de confirmación",
-    confirmed: "Confirmado por analista",
+    confirmed: "Confirmado manualmente",
     cancelled: "Descartado / cancelado"
   };
   let preparedPayload = null;
   let assistantPayload = null;
   let vendorStates = {};
   let activity = [];
-  let storageStatusMessage = "Historial local de este navegador; no se sincroniza entre analistas.";
+  let storageStatusMessage = "Historial local de este navegador; no se sincroniza entre usuarios.";
   let historyRecords = loadHistory();
   const cards = [...document.querySelectorAll(".phishing-vendor-card")];
 
@@ -1431,9 +1431,8 @@ loadExecutiveDashboard();
       status: allowed.includes(record.status) ? record.status : "prepared",
       urls,
       brand: String(record.brand || "").slice(0,120),
-      analyst: String(record.analyst || "").slice(0,80),
+      reporter: String(record.reporter || record.analyst || "").slice(0,80),
       category: String(record.category || "").slice(0,80),
-      reference: String(record.reference || "").slice(0,100),
       description: String(record.description || "").slice(0,1200),
       copiedAt: record.copiedAt || null,
       openedAt: record.openedAt || null,
@@ -1523,7 +1522,7 @@ loadExecutiveDashboard();
         pickerSelect.innerHTML = "";
       }
     }
-    if (state.confirmed) status.textContent = `Confirmado por analista · ${state.confirmedAt || ""}`;
+    if (state.confirmed) status.textContent = `Confirmado manualmente · ${state.confirmedAt || ""}`;
     else if (needsOneByOne && openedUrls.length) status.textContent = `Portal preparado para ${openedUrls.length}/${urls.length} URL(s) · completa cada gestión antes de confirmar`;
     else if (state.opened) status.textContent = "Portal abierto · pendiente de confirmación manual";
     else if (state.blocked) status.textContent = "El navegador bloqueó la pestaña · intenta nuevamente";
@@ -1625,21 +1624,22 @@ loadExecutiveDashboard();
       add("Comentarios", context, {hint:"Pega en Comentarios. Describe la suplantación y comportamiento observado."})
     ];
     if (vendorKey === "cloudflare") return [
-      add("Categoría de abuso", "Phishing & Malware", {copy:false, manual:true, hint:"Selecciona manualmente Phishing & Malware en el formulario de Cloudflare."}),
-      add("Domain in question", (() => { try { return new URL(urls[0]).hostname; } catch { return ""; } })(), {autoCopy:true, hint:"Cloudflare solicita el dominio en cuestión."}),
-      add("Specific phishing link", urlText, {hint:"Cloudflare solicita también el enlace específico de la página de phishing."}),
-      add("Marca / organización afectada", payload.brand || "", {hint:"Pega si el formulario ofrece un campo para la organización afectada."}),
-      add("Descripción y evidencia", context, {hint:"Pega en la descripción del abuso. Reporta aquí solo contenido relacionado con servicios de Cloudflare."})
+      add("Abuse type", "Phishing & Malware", {copy:false, manual:true, hint:"La extensión selecciona esta opción en el formulario de Cloudflare."}),
+      add("Your full name", payload.reporter || "", {hint:"Se utiliza el valor del campo Reportante."}),
+      add("Your email address", payload.email || "", {hint:"Correo individual del reportante; se repite en Confirm email address."}),
+      add("Confirm email address", payload.email || "", {hint:"Debe coincidir exactamente con el correo del reportante."}),
+      add("Evidence URLs", urlText, {hint:"Solo URLs del reporte, una por línea."}),
+      add("Logs or other evidence of abuse", payload.description || "", {hint:"Descripción / evidencia ingresada en el SOC."})
     ];
     if (vendorKey === "urlabuse") return [
       add("Malicious URL", urlText, {autoCopy:true, hint:"URLAbuse acepta una URL por formulario."}),
       add("Target / brand", payload.brand || "", {hint:"Marca u organización objetivo del phishing."}),
-      add("Your name or nickname", payload.analyst || "Completar manualmente con un alias autorizado", {copy:false, manual:true, hint:"ATENCIÓN: URLAbuse indica que este nombre se muestra públicamente como remitente. No pegues el nombre personal del analista si no está autorizado."}),
+      add("Your name or nickname", payload.reporter || "Completar manualmente con un alias autorizado", {copy:false, manual:true, hint:"ATENCIÓN: URLAbuse indica que este nombre se muestra públicamente como remitente. No pegues el nombre personal del reportante si no está autorizado."}),
       add("Type of abuse", "Phishing", {copy:false, manual:true, hint:"Marca manualmente la opción Phishing."})
     ];
     if (vendorKey === "watchguard") return [
       add("URLs y categoría sugerida", urls.map(url => `${url}, Phishing and Other Frauds`).join("\n"), {autoCopy:true, hint:"Pega en Enter uncategorized/miscategorized URLs. La documentación de WatchGuard permite varias URLs, una por línea, con categoría sugerida."}),
-      add("Categoría oficial sugerida", "Phishing and Other Frauds", {hint:"Categoría de WebBlocker documentada por WatchGuard. El analista debe verificar que esté disponible en el portal y que corresponda a la evidencia."})
+      add("Categoría oficial sugerida", "Phishing and Other Frauds", {hint:"Categoría de WebBlocker documentada por WatchGuard. El reportante debe verificar que esté disponible en el portal y que corresponda a la evidencia."})
     ];
     return [add("URL(s)", urlText, {autoCopy:true}), add("Descripción", context)];
   }
@@ -1651,7 +1651,7 @@ loadExecutiveDashboard();
     const card = cards.find(item => item.dataset.vendor === vendorKey);
     const base = card?.querySelector(".vendor-open")?.dataset.url || vendorPortals[vendorKey];
     // Google has a tested `url` deep-link. FortiGuard's official workflow asks
-    // analysts to paste the URL in Web Filter Lookup; do not invent a `q` query.
+    // manual review is required to paste the URL in Web Filter Lookup; do not invent a `q` query.
     if (selectedUrl && vendorKey === "google") {
       const target = new URL(base);
       target.searchParams.set("hl", "es");
@@ -1674,7 +1674,7 @@ loadExecutiveDashboard();
     let extra = "El portal se abrió en otra pestaña. Copia cada campo por separado y pégalo en su campo equivalente; el envío siempre se realiza y confirma en el sitio del proveedor.";
     if (vendorKey === "fortiguard") extra += " La URL se copia al portapapeles; pégala en el campo de Web Filter Lookup. Si la clasificación es incorrecta o no está asignada, utiliza Request a Review o el formulario oficial de revisión.";
     if (vendorKey === "google") extra += " La URL va en el enlace; debes seleccionar manualmente Ingeniería social y Phishing bancario o financiero.";
-    if (vendorKey === "cloudflare") extra += " Cloudflare solicita dominio y enlace específico; informa solo sitios que resuelvan hacia IPs o servicios de Cloudflare.";
+    if (vendorKey === "cloudflare") extra += " Solo se completan los campos obligatorios del formulario: nombre, correo y confirmación, URLs de evidencia y descripción. Los campos opcionales quedan vacíos."
     if (vendorKey === "urlabuse") extra += " El nombre del reportante puede quedar visible públicamente.";
     $p("phishingTemplateBody").textContent = `${guidance} ${extra}`;
     $p("phishingTemplateFields").innerHTML = fields.map((field,index) => `<section class="phishing-template-field ${field.manual ? "manual" : ""}"><div class="phishing-template-field-head"><strong>${escapeHTML(field.label)}</strong>${field.copy ? `<button type="button" class="phishing-btn secondary" data-template-field-copy="${index}">Copiar</button>` : `<span class="manual-tag">Selección manual</span>`}</div><pre>${escapeHTML(field.value || (field.manual ? "Completar manualmente en el portal" : "—"))}</pre>${field.hint ? `<small>${escapeHTML(field.hint)}</small>` : ""}</section>`).join("");
@@ -1726,6 +1726,17 @@ loadExecutiveDashboard();
       feedback.textContent = "Selecciona al menos un vendor antes de preparar el lote."; feedback.className = "phishing-feedback error";
       return;
     }
+    if (selected.some(card => card.dataset.vendor === "cloudflare")) {
+      const reporter = $p("phishingReporter").value.trim();
+      const email = $p("phishingEmail").value.trim();
+      const description = $p("phishingDescription").value.trim();
+      const validEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+      if (!reporter || !validEmail || !description) {
+        feedback.textContent = "Para Cloudflare completa Reportante, Correo del reportante (correo individual válido) y Descripción / evidencia. Los demás campos opcionales de Cloudflare quedarán vacíos.";
+        feedback.className = "phishing-feedback error";
+        return;
+      }
+    }
     const valid = [], invalid = [], seen = new Set();
     rawLines.forEach(raw => {
       const parsed = validUrl(raw);
@@ -1765,8 +1776,9 @@ loadExecutiveDashboard();
     const batchId = makeId();
     preparedPayload = {
       batchId, urls:valid, vendorUrls, duplicateCounts, duplicatesFound, allowDuplicates,
-      brand:$p("phishingBrand").value.trim(), analyst:$p("phishingAnalyst").value.trim(),
-      category:$p("phishingCategory").value, reference:$p("phishingReference").value.trim(),
+      brand:$p("phishingBrand").value.trim(), reporter:$p("phishingReporter").value.trim(),
+      email:$p("phishingEmail").value.trim(),
+      category:$p("phishingCategory").value,
       description:$p("phishingDescription").value.trim(), preparedAt:new Date().toISOString()
     };
     vendorStates = {};
@@ -1777,8 +1789,8 @@ loadExecutiveDashboard();
         const record = cleanRecord({
           id:makeId(), batchId, createdAt:preparedPayload.preparedAt, updatedAt:preparedPayload.preparedAt,
           vendor, portalUrl:card.querySelector(".vendor-open").dataset.url, workflowType:workflowType(vendor),
-          status:"prepared", urls:vendorList, brand:preparedPayload.brand, analyst:preparedPayload.analyst,
-          category:preparedPayload.category, reference:preparedPayload.reference, description:preparedPayload.description
+          status:"prepared", urls:vendorList, brand:preparedPayload.brand, reporter:preparedPayload.reporter,
+          category:preparedPayload.category, description:preparedPayload.description
         });
         if (record) { historyRecords.unshift(record); state.historyId = record.id; }
       }
@@ -1790,7 +1802,7 @@ loadExecutiveDashboard();
       feedback.textContent = `${valid.length} URL(s) válidas. Se detectaron ${dupTotal} coincidencia(s) URL/vendor en el historial; se omitieron para evitar reportes duplicados. Revisa cada vendor. Activa “Permitir repetir” para una nueva gestión justificada.`;
       feedback.className = "phishing-feedback warning";
     } else {
-      feedback.textContent = `${valid.length} URL(s) válidas y listas. ${rawLines.length - valid.length} duplicado(s) idéntico(s) eliminado(s) del lote.${dupTotal ? ` Se incluyeron ${dupTotal} repetición(es) históricas por autorización del analista.` : ""}`;
+      feedback.textContent = `${valid.length} URL(s) válidas y listas. ${rawLines.length - valid.length} duplicado(s) idéntico(s) eliminado(s) del lote.${dupTotal ? ` Se incluyeron ${dupTotal} repetición(es) históricas por autorización del reportante.` : ""}`;
       feedback.className = "phishing-feedback success";
     }
     $p("phishingUrlCount").textContent = `${valid.length} / 20`;
@@ -1816,7 +1828,7 @@ loadExecutiveDashboard();
     const vendorFilter = $p("phishingHistoryVendor").value;
     const statusFilter = $p("phishingHistoryStatus").value;
     const rows = historyRecords.filter(record => {
-      const haystack = [record.vendorName,record.analyst,record.brand,record.reference,record.description,...record.urls.map(item=>item.url)].join(" ").toLowerCase();
+      const haystack = [record.vendorName,record.reporter,record.brand,record.description,...record.urls.map(item=>item.url)].join(" ").toLowerCase();
       return (!term || haystack.includes(term)) && (!vendorFilter || record.vendor === vendorFilter) && (!statusFilter || record.status === statusFilter);
     }).slice(0,300);
     if (!rows.length) {
@@ -1828,21 +1840,21 @@ loadExecutiveDashboard();
         return `<tr>
           <td>${escapeHTML(formatDate(record.createdAt))}</td>
           <td class="phishing-history-url" title="${escapeHTML(full)}"><b>${escapeHTML(urlPreview)}</b><small>${record.urls.length} URL(s)</small></td>
-          <td>${escapeHTML(record.vendorName)}<small>${escapeHTML(record.analyst || "Analista no indicado")}</small></td>
-          <td>${escapeHTML(record.brand || "—")}<small>${escapeHTML(record.reference || "Sin referencia")}</small></td>
+          <td>${escapeHTML(record.vendorName)}<small>${escapeHTML(record.reporter || "Reportante no indicado")}</small></td>
+          <td>${escapeHTML(record.brand || "—")}</td>
           <td><select class="phishing-history-status" data-history-status="${escapeHTML(record.id)}" aria-label="Estado de ${escapeHTML(record.vendorName)}">${statusOptions(record.status)}</select></td>
           <td class="phishing-history-actions"><button type="button" class="phishing-text-btn" data-history-copy="${escapeHTML(record.id)}">Copiar</button><button type="button" class="phishing-text-btn" data-history-open="${escapeHTML(record.id)}">Portal ↗</button><button type="button" class="phishing-text-btn danger" data-history-delete="${escapeHTML(record.id)}">Eliminar</button></td>
         </tr>`;
       }).join("");
     }
     renderHistoryStats();
-    if ($p("phishingStorageStatus")) $p("phishingStorageStatus").textContent = storageStatusMessage || `Historial local de este navegador · ${historyRecords.length} registros · no se sincroniza entre analistas`;
+    if ($p("phishingStorageStatus")) $p("phishingStorageStatus").textContent = storageStatusMessage || `Historial local de este navegador · ${historyRecords.length} registros · no se sincroniza entre usuarios`;
   }
   function updateHistoryStatus(id, newStatus) {
     const record = historyRecords.find(item=>item.id===id);
     if (!record || !Object.prototype.hasOwnProperty.call(statuses,newStatus)) return;
     if (newStatus === "confirmed" && record.status !== "confirmed") {
-      if (!window.confirm("¿Confirmas que completaste el reporte, análisis o solicitud en el portal del proveedor? Esta confirmación queda registrada como declaración manual del analista; la plataforma no verifica el envío.")) { renderHistory(); return; }
+      if (!window.confirm("¿Confirmas que completaste el reporte, análisis o solicitud en el portal del proveedor? Esta confirmación queda registrada como declaración manual del usuario; la plataforma no verifica el envío.")) { renderHistory(); return; }
     }
     const now = new Date().toISOString();
     record.status = newStatus;
@@ -1880,7 +1892,7 @@ loadExecutiveDashboard();
     toast("Respaldo JSON generado.");
   }
   function exportCsv() {
-    const headers = ["id","batchId","createdAt","updatedAt","vendor","vendorName","portalUrl","workflowType","status","url","host","brand","analyst","category","reference","description","copiedAt","openedAt","openedUrls","confirmedAt","note"];
+    const headers = ["id","batchId","createdAt","updatedAt","vendor","vendorName","portalUrl","workflowType","status","url","host","brand","reporter","category","description","copiedAt","openedAt","openedUrls","confirmedAt","note"];
     const rows = [headers.map(csvCell).join(",")];
     historyRecords.forEach(record => record.urls.forEach(item => {
       const row = {...record,url:item.url,host:item.host,openedUrls:(record.openedUrls || []).join(";")};
@@ -1917,7 +1929,7 @@ loadExecutiveDashboard();
       if (!grouped.has(key)) grouped.set(key, {
         id:key,batchId:row.batchId,createdAt:row.createdAt,updatedAt:row.updatedAt,vendor,
         portalUrl:row.portalUrl,workflowType:row.workflowType,status:row.status,urls:[],brand:row.brand,
-        analyst:row.analyst,category:row.category,reference:row.reference,description:row.description,
+        reporter:(row.reporter || row.analyst),category:row.category,description:row.description,
         copiedAt:row.copiedAt,openedAt:row.openedAt,openedUrls:row.openedUrls ? String(row.openedUrls).split(";") : [],confirmedAt:row.confirmedAt,note:row.note
       });
       grouped.get(key).urls.push(parsedUrl);
@@ -1952,7 +1964,7 @@ loadExecutiveDashboard();
     const count = $p("phishingUrls").value.split(/\r?\n/).filter(line => line.trim()).length;
     $p("phishingUrlCount").textContent = `${count} / 20`;
   });
-  ["phishingUrls","phishingBrand","phishingAnalyst","phishingCategory","phishingReference","phishingDescription","phishingAllowDuplicates"].forEach(id => {
+  ["phishingUrls","phishingBrand","phishingReporter","phishingEmail","phishingCategory","phishingDescription","phishingAllowDuplicates"].forEach(id => {
     const node=$p(id); const eventName=node.type === "checkbox" || node.tagName === "SELECT" ? "change" : "input";
     node.addEventListener(eventName, () => {
       if (!preparedPayload) return;
@@ -1962,8 +1974,8 @@ loadExecutiveDashboard();
     });
   });
   $p("phishingClear").addEventListener("click", () => {
-    invalidateCurrentBatch("Lote limpiado por el analista");
-    ["phishingUrls","phishingBrand","phishingAnalyst","phishingReference","phishingDescription"].forEach(id => $p(id).value = "");
+    invalidateCurrentBatch("Lote limpiado");
+    ["phishingUrls","phishingBrand","phishingReporter","phishingEmail","phishingDescription"].forEach(id => $p(id).value = "");
     $p("phishingCategory").value = "Phishing"; $p("phishingAllowDuplicates").checked=false;
     $p("phishingUrlCount").textContent = "0 / 20";
     $p("phishingUrlFeedback").textContent = "Ingresa una o más URLs para comenzar.";
@@ -2016,6 +2028,16 @@ loadExecutiveDashboard();
       if (!preparedPayload || !urlsFor(key).length) return;
       const selectedUrl = selectedUrlForCard(card);
       const target = buildVendorPortalUrl(key, selectedUrl);
+      // La extensión opcional recibe únicamente los datos necesarios para preparar el formulario.
+      // Si no está instalada, el flujo web existente sigue funcionando sin cambios.
+      try {
+        window.dispatchEvent(new CustomEvent("soc-phishing-extension-dispatch", {detail:{
+          vendor:key,
+          payload:{brand:preparedPayload.brand, reporter:preparedPayload.reporter, email:key === "cloudflare" ? preparedPayload.email : "",
+            category:preparedPayload.category, description:preparedPayload.description,
+            urls:payloadUrls(key, preparedPayload, selectedUrl)}
+        }}));
+      } catch (error) { console.warn("No se pudo notificar a la extensión SOC:", error); }
       // Abrir el portal o copiar este texto no confirma un reporte.
       // Open the external site synchronously from the click gesture; cross-origin form fields stay outside our control.
       const opened = window.open(target, "_blank");
@@ -2054,7 +2076,7 @@ loadExecutiveDashboard();
       vendorStates[key] = {...vendorStates[key],confirmed:true,confirmedAt:time};
       const record=getHistoryRecord(key); if(record) updateRecord(record.id,{status:"confirmed",confirmedAt:new Date().toISOString()});
       updateVendorCard(card); updateSummary();
-      addActivity(vendorNames[key], "Confirmación manual del analista", "Confirmado por analista");
+      addActivity(vendorNames[key], "Confirmación manual del reportante", "Confirmado manualmente");
     });
   });
   $p("phishingCopyAll").addEventListener("click", async () => {

@@ -1,4 +1,4 @@
-# SOC Service Status Monitor — v1.9.5 (Phishing URL Reporter · corrección FortiGuard)
+# SOC Service Status Monitor — v1.9.9 (Phishing Reporter · Reportante)
 
 Panel web de consulta del estado de plataformas y de inteligencia pública de ciberamenazas. Esta entrega corrige la navegación de la interfaz modular.
 
@@ -74,7 +74,7 @@ Para actualizar: reemplazar el contenido del repositorio GitHub existente con el
 
 ## Seguridad y limitaciones operativas
 
-- La aplicación no tiene autenticación. Cualquier persona con acceso a la URL puede consultar el panel y enviar entradas al checklist. No introducir datos de clientes, tickets, IOC internos, credenciales ni información confidencial.
+- La aplicación no tiene autenticación. Cualquier persona con acceso a la URL puede consultar el panel y enviar entradas al checklist. No introducir datos de clientes, referencia internas, IOC internos, credenciales ni información confidencial.
 - Render Free puede suspender el servicio por inactividad. El almacenamiento SQLite local del backend no es persistente garantizado y puede perderse en reinicios o redeploys. El historial de Phishing URL Reporter es independiente: reside en el almacenamiento local del navegador del analista y tampoco sustituye un repositorio central o una evidencia formal de auditoría.
 - El mapa utiliza Leaflet y cartografía de OpenStreetMap; requiere conexión a Internet.
 - Las pruebas automatizadas validan lógica y respuestas simuladas; no garantizan disponibilidad en vivo de servicios externos.
@@ -322,3 +322,11 @@ Las fuentes actuales entregan ventanas activas (24 horas/7 días en noticias y r
 - Se actualizan los textos para diferenciar consulta de rating y solicitud de recategorización.
 - Google conserva el deep-link `url` que el usuario verificó en el formulario real.
 - El resto de los vendors conserva los flujos específicos anteriores.
+
+
+## Phishing Reporter 1.9.9
+El campo visible de persona responsable se denomina «Reportante». Se retiró la referencia interna/referencia interna del formulario, trazabilidad y exportaciones del módulo Phishing URL Reporter.
+
+
+## Phishing Reporter v1.9.9
+Se renombró el campo de responsable del reporte como Reportante y Correo del analista como Correo del reportante. Se eliminó la referencia interna/referencia interna del formulario, historial, filtros, exportaciones y datos enviados a los portales. La importación de respaldos antiguos conserva compatibilidad con los campos históricos, sin volver a mostrarlos.
