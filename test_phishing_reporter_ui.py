@@ -57,7 +57,7 @@ def test_phase2_has_vendor_specific_templates_and_manual_status_control():
     for vendor in ("virustotal", "fortiguard", "google", "netcraft", "eset", "cloudflare", "urlabuse", "watchguard"):
         assert f'    {vendor}: {{' in js
     assert 'data-history-status' in js
-    assert 'Confirmado por analista' in js
+    assert 'Confirmado manualmente' in js
     assert 'window.confirm("¿Confirmas que completaste el reporte, análisis o solicitud' in js
 
 
@@ -110,7 +110,9 @@ def test_fortiguard_and_watchguard_use_documented_manual_and_batch_workflows():
 def test_cloudflare_eset_netcraft_and_urlabuse_fields_follow_their_official_forms():
     _, html, js = _sources()
     assert 'Phishing & Malware' in js
-    assert 'Domain in question' in js and 'Specific phishing link' in js
+    assert 'Your full name' in js and 'Confirm email address' in js
+    assert 'Evidence URLs' in js and 'Logs or other evidence of abuse' in js
+    assert 'id="phishingEmail"' in html
     assert 'Organización simulada por la página fraudulenta' in js
     assert 'Report in bulk' in js
     assert 'Your name or nickname' in js
@@ -133,11 +135,12 @@ def test_v195_confirmation_requires_the_vendor_portal_to_have_been_opened():
     assert 'confirm.disabled = needsOneByOne ? (!allSelectedUrlsOpened || !!state.confirmed)' in js
 
 
-def test_v195_watchguard_batch_and_cloudflare_domain_specific_link_are_both_prepared():
-    _, _, js = _sources()
+def test_v198_watchguard_batch_and_cloudflare_required_fields_are_prepared():
+    _, html, js = _sources()
     assert 'urls.map(url => `${url}, Phishing and Other Frauds`).join("\\n")' in js
-    assert 'new URL(urls[0]).hostname' in js
-    assert 'Specific phishing link' in js
+    assert 'email:$p("phishingEmail").value.trim()' in js
+    assert 'email:key === "cloudflare" ? preparedPayload.email : ""' in js
+    assert 'Correo del reportante' in html
 
 
 def test_fortiguard_primary_copy_is_url_and_portal_does_not_claim_prefill():
@@ -148,3 +151,18 @@ def test_fortiguard_primary_copy_is_url_and_portal_does_not_claim_prefill():
     assert 'add("URL para consultar", urlText, {autoCopy:true' in js
     assert 'add("Categoría sugerida", "Security Risk → Phishing", {hint:' in js
     assert 'target.searchParams.set("q", selectedUrl)' not in js
+
+
+def test_phishing_form_uses_reporter_and_removes_internal_ticket_reference():
+    _, html, js = _sources()
+    assert 'id="phishingReporter"' in html
+    assert '<span>Reportante</span>' in html
+    assert 'Correo del reportante' in html
+    assert 'phishingAnalyst' not in html + js
+    assert 'phishingReference' not in html + js
+    assert 'Referencia interna' not in html
+    assert 'Ticket / caso SOC' not in html
+    assert 'o ticket' not in html.lower()
+    assert 'reference:preparedPayload.reference' not in js
+    assert 'record.reference' not in js
+    assert 'const headers = ["id","batchId","createdAt","updatedAt","vendor","vendorName","portalUrl","workflowType","status","url","host","brand","reporter","category","description"' in js

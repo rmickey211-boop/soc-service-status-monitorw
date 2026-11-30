@@ -10,9 +10,9 @@
       vendor: detail.vendor,
       payload: {
         brand: String(detail.payload.brand || "").slice(0,120),
-        analyst: String(detail.payload.analyst || "").slice(0,80),
+        reporter: String(detail.payload.reporter || "").slice(0,80),
+        email: detail.vendor === "cloudflare" ? String(detail.payload.email || "").slice(0,254) : "",
         category: String(detail.payload.category || "Phishing").slice(0,80),
-        reference: String(detail.payload.reference || "").slice(0,100),
         description: String(detail.payload.description || "").slice(0,1200),
         urls: urls.map(x => String(typeof x === "string" ? x : x.url || "")).filter(x => /^https?:\/\//i.test(x)).slice(0,20)
       },

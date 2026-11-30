@@ -25,3 +25,13 @@ Known vendor limitations
 
 
 Version 1.9.7: actualización de extensión Google Safe Browsing (autoselección de tipo de informe, tipo/categoría de amenaza y descripción). Prueba de sintaxis JS pendiente de validación en el portal real.
+
+
+Version 1.9.8: se agregó campo Correo del analista para reportes Cloudflare, con validación condicional y transmisión local a la extensión. La extensión 1.0.7 prepara los campos obligatorios del formulario Cloudflare. Sintaxis JS validada; falta validación visual en el portal real.
+
+
+Version 1.9.9: renombrado Analista -> Reportante en Phishing URL Reporter y contrato de extensión; eliminado campo Referencia interna/Ticket de UI, historial, payload y CSV. Se mantiene importación compatible de respaldos antiguos. Pendiente prueba visual en Render.
+
+Version 1.9.9: Reportante / Correo del reportante; retirada referencia interna/ticket de formulario, historial, exportación y payload. Compatibilidad de lectura con respaldos antiguos. Validación estática y tests pendientes de ejecución.
+Pruebas de regresión de v1.9.9: suite completa ejecutada después de actualizar expectativas de interfaz y versión.
+Resultado final v1.9.9: 95 pruebas aprobadas, 2 advertencias deprecación FastAPI no bloqueantes. Node --check validado para app.js, autofill.js y bridge.js.

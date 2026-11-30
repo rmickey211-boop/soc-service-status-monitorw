@@ -1,8 +1,10 @@
 # Cambios
 
-## 1.0.1
-- Google Safe Browsing: intenta seleccionar automáticamente «Esta página no es segura».
-- Selecciona «Ingeniería social» como tipo de amenaza.
-- Selecciona «Phishing bancario o financiero» como categoría cuando la opción esté disponible.
-- Completa «Información adicional» con la descripción preparada en el módulo SOC.
-- Mantiene el envío manual y requiere revisión del analista.
+## 1.0.8
+- Renombra el dato de responsable a «Reportante».
+- Cloudflare y URLAbuse reciben el valor del campo Reportante.
+- Correo del reportante se conserva como dato local temporal para Cloudflare.
+- Eliminada la referencia interna / ticket del paquete enviado a proveedores.
+
+## 1.0.7
+- Cloudflare: completar campos obligatorios del reporte.
