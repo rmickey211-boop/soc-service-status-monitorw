@@ -809,3 +809,56 @@ main{max-width:none;margin:0;padding:0;min-height:calc(100vh - 68px)}
 .phishing-template-field.manual .phishing-template-field-head strong{color:#f1d29a}
 .phishing-template-field .manual-tag{font-size:8px;color:#e8c17e;text-transform:uppercase;letter-spacing:.06em}
 .phishing-template-actions{flex-wrap:wrap}
+
+
+/* v1.12.0 — Phishing Reporter operational follow-up center */
+.phishing-local-chip{display:inline-flex;align-items:center;padding:6px 9px;border:1px solid #36516d;border-radius:20px;color:#91abc5;font-size:8px;font-weight:800;letter-spacing:.7px;white-space:nowrap}
+.phishing-tracking-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 20px}
+.phishing-tracking-kpi{min-width:0;padding:14px 15px;border:1px solid #2b4058;border-radius:9px;background:linear-gradient(145deg,#14263a,#0d1928);display:grid;gap:5px}
+.phishing-tracking-kpi .kpi-label{color:#9bb1c8;font-size:9px;font-weight:750}
+.phishing-tracking-kpi>b{color:#edf5ff;font-size:26px;line-height:1;font-variant-numeric:tabular-nums}
+.phishing-tracking-kpi small{color:#748ba5;font-size:8px;line-height:1.4}
+.phishing-tracking-kpi.attention{border-color:#59472e;background:linear-gradient(145deg,#2a241b,#171c24)}
+.phishing-tracking-kpi.attention>b{color:#f0c77c}
+.phishing-tracking-kpi.completed{border-color:#285147;background:linear-gradient(145deg,#142d2c,#101e2a)}
+.phishing-tracking-kpi.completed>b{color:#81d9b6}
+.phishing-followup-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:18px 0 10px}
+.phishing-followup-toolbar h3{margin:0 0 4px;color:#e1edf9;font-size:13px}
+.phishing-followup-toolbar p{margin:0;color:#8198b1;font-size:9px;line-height:1.5}
+.phishing-followup-filters{display:flex;gap:7px;min-width:min(52%,470px)}
+.phishing-followup-filters input,.phishing-followup-filters select{min-width:0;flex:1;padding:9px 10px;border:1px solid #30465f;border-radius:7px;background:#0a1421;color:#dce8f6;font:10px Inter,Segoe UI,Arial,sans-serif}
+.phishing-followup-wrap{overflow:auto;border:1px solid #293e57;border-radius:10px;background:#101d2c}
+.phishing-followup-table{width:100%;min-width:980px;border-collapse:collapse}
+.phishing-followup-table th,.phishing-followup-table td{padding:10px 11px;border-bottom:1px solid #24394f;text-align:left;vertical-align:middle;font-size:9px}
+.phishing-followup-table th{color:#7891aa;font-size:8px;letter-spacing:.9px;white-space:nowrap}
+.phishing-followup-table td{color:#bfcede}
+.phishing-followup-table td small{display:block;margin-top:4px;color:#7188a1;font-size:8px;line-height:1.4}
+.phishing-followup-table tr:last-child td{border-bottom:0}
+.phishing-followup-table tr.is-overdue td:first-child{box-shadow:inset 2px 0 #dca65f}
+.phishing-followup-table .phishing-history-status{min-width:180px;max-width:215px}
+.phishing-followup-table .phishing-history-actions{white-space:nowrap}
+.followup-none{color:#8195a9}
+.followup-scheduled{color:#9fc3e8}
+.followup-overdue{color:#f0bc70;font-weight:800}
+.followup-note-preview{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phishing-empty-cell{text-align:center!important;padding:24px!important;color:#8198b1!important}
+.phishing-tracking-note{margin-top:9px;color:#7189a3;font-size:8px;line-height:1.55}
+.phishing-archive-details{margin-top:26px;border:1px solid #293e57;border-radius:10px;background:#0e1a29;overflow:hidden}
+.phishing-archive-details>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;cursor:pointer;list-style:none;color:#dce8f6}
+.phishing-archive-details>summary::-webkit-details-marker{display:none}
+.phishing-archive-details>summary:after{content:"＋";color:#91abc5;font-size:14px}
+.phishing-archive-details[open]>summary:after{content:"−"}
+.phishing-archive-details>summary span:first-child{display:grid;gap:3px}
+.phishing-archive-details>summary b{font-size:11px}
+.phishing-archive-details>summary small{color:#8198b1;font-size:9px}
+.phishing-archive-count{margin-left:auto;color:#91abc5;font-size:9px;white-space:nowrap}
+.phishing-archive-content{padding:0 14px 14px;border-top:1px solid #263c54}
+.phishing-manage-dialog{width:min(590px,calc(100% - 28px));max-width:590px;max-height:88vh;padding:0;border:1px solid #38516c;border-radius:12px;background:#0e1a29;color:#dce8f6;box-shadow:0 20px 70px #000b}
+.phishing-manage-dialog::backdrop{background:#030913c9;backdrop-filter:blur(3px)}
+.phishing-manage-shell{padding:18px;display:grid;gap:13px}
+.phishing-manage-field{display:grid;gap:6px;color:#b8cde1;font-size:10px;font-weight:700}
+.phishing-manage-field input,.phishing-manage-field select,.phishing-manage-field textarea{width:100%;padding:9px 10px;border:1px solid #30465f;border-radius:7px;background:#091523;color:#dce8f6;font:11px Inter,Segoe UI,Arial,sans-serif}
+.phishing-manage-field small{color:#748ba5;font-size:8px;font-weight:400;line-height:1.45}
+.phishing-manage-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+@media(max-width:900px){.phishing-tracking-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.phishing-followup-toolbar{align-items:stretch;flex-direction:column}.phishing-followup-filters{min-width:0}}
+@media(max-width:600px){.phishing-followup-filters{flex-direction:column}.phishing-tracking-kpis{gap:7px}.phishing-tracking-kpi{padding:11px}.phishing-tracking-kpi>b{font-size:22px}.phishing-local-chip{align-self:flex-start}.phishing-manage-actions{flex-direction:column}.phishing-manage-actions .phishing-btn{width:100%}}

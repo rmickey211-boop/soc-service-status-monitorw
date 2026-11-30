@@ -1,4 +1,4 @@
-# SOC Service Status Monitor — v1.11.0 (Phishing Reporter · Microsoft + Trend Micro)
+# SOC Service Status Monitor — v1.12.0 (Phishing follow-up center)
 
 Panel web de consulta del estado de plataformas y de inteligencia pública de ciberamenazas. Esta entrega corrige la navegación de la interfaz modular.
 
@@ -8,7 +8,7 @@ Panel web de consulta del estado de plataformas y de inteligencia pública de ci
 2. **SOC Global Threat Intelligence:** noticias públicas de ciberseguridad con filtros temporales y temáticos.
 3. **Ransomware Tracker:** publicaciones públicas de RansomLook, con filtros por período/grupo y mapa de países cuando el país puede identificarse explícitamente.
 4. **Vulnerability Intelligence:** CISA KEV, CVE de NVD y enriquecimiento EPSS de FIRST cuando está disponible.
-5. **Phishing URL Reporter:** preparación de reportes y revisiones para FortiGuard, Google Safe Browsing, Netcraft, ESET, Cloudflare, URLAbuse, Microsoft Defender SmartScreen, Trend Micro Site Safety Center, WatchGuard y VirusTotal.
+5. **Phishing URL Reporter:** preparación de reportes y revisiones para FortiGuard, Google Safe Browsing, Netcraft, ESET, Cloudflare, URLAbuse, Microsoft Defender SmartScreen, Trend Micro Site Safety Center, WatchGuard y VirusTotal. Trend Micro conserva la categoría CONTENT actual y solo ajusta Safety Rating a Dangerous.
 
 
 ## Fuentes y criterios
@@ -343,8 +343,32 @@ Se renombró el campo de responsable del reporte como Reportante y Correo del an
 WatchGuard y VirusTotal aparecen como las dos últimas tarjetas. Ambos se identifican como portales que requieren login y carga manual. El SOC prepara y copia los datos, y la extensión muestra instrucciones sin automatizar esos dos portales.
 
 
-## Phishing URL Reporter v1.11.0
+## Phishing URL Reporter v1.12.0
 Se agregan Microsoft Defender SmartScreen y Trend Micro Site Safety Center. SmartScreen admite hasta 100 URLs y el módulo prepara un máximo de 20, con Phishing/Spanish; CAPTCHA y Submit manuales. Trend Micro inicia la consulta con URL precargada y Check Now; la reclasificación posterior se hace como Dangerous / Internet Security → Phishing, con email, CAPTCHA y confirmación manual.
 
 - Microsoft SmartScreen: formulario invitado, hasta 20 URLs en el lote SOC, selección Phishing/Spanish, CAPTCHA y Submit manuales.
 - Trend Micro Site Safety Center: consulta inicial de URL, Check Now asistido y flujo posterior de reclasificación Dangerous / Internet Security → Phishing, con CAPTCHA y confirmación de email manuales.
+
+
+## v1.11.1 — Corrección de flujo Trend Micro
+
+- La extensión selecciona `Dangerous` y verifica su estado.
+- No activa `Suggest a different category` ni modifica el campo de categoría sugerida; conserva la selección CONTENT vigente.
+- El campo Comments recibe únicamente Descripción / evidencia del SOC.
+- Cada nuevo clic desde el SOC invalida el workflow completado anterior, evitando que una solicitud anterior impida ejecutar la siguiente.
+- El panel de campos y las instrucciones de Trend Micro reflejan este comportamiento.
+- CAPTCHA, OK y verificación por correo siguen siendo manuales.
+
+
+## v1.12.0 — Centro de seguimiento Phishing URL Reporter
+
+- Reemplaza la sección efímera “Actividad reciente de esta sesión” por un Centro de seguimiento orientado a pendientes.
+- Indicadores para pendientes de envío, solicitudes en proceso, gestiones que requieren seguimiento y completadas.
+- Bandeja operativa ordenada por vencimientos y criticidad del estado, con búsqueda y filtros.
+- Los registros permiten actualizar estado, agregar observaciones y programar una próxima fecha de seguimiento.
+- Estados diferenciados: preparado, portal abierto (sin envío confirmado), solicitud enviada, confirmación pendiente, requiere seguimiento, completado, no procede/rechazado y cancelado.
+- “Registrar envío realizado” no marca una solicitud como completada; Trend Micro queda en confirmación pendiente y el resto en solicitud enviada. El cierre requiere confirmación manual posterior.
+- La Bitácora histórica queda plegada por defecto; conserva filtros, acciones, importación y exportación JSON/CSV.
+- Se amplía el respaldo CSV para conservar fechas de envío y próximo seguimiento.
+- Los datos continúan en localStorage por navegador; no se comparten entre analistas ni se suben al backend.
+- Se conserva la extensión incluida SOC Phishing Reporter 1.3.5 y los módulos de estado de plataformas, inteligencia de amenazas, ransomware y vulnerabilidades.

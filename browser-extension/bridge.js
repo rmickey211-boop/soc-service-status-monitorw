@@ -19,6 +19,10 @@
       createdAt: Date.now()
     };
     if (!safe.payload.urls.length) return;
-    chrome.storage.local.set({socPendingReport: safe});
+    // A new Trend Micro click starts a new request. Clear the previous
+    // workflow so its completed/stale state cannot suppress this launch.
+    const update = { socPendingReport: safe };
+    if (detail.vendor === "trendmicro") update.socTrendWorkflow = null;
+    chrome.storage.local.set(update);
   });
 })();

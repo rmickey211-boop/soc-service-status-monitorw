@@ -34,8 +34,9 @@ def test_phase2_history_backup_import_and_filters_are_present():
         "phishingHistoryRows", "phishingHistorySearch", "phishingHistoryVendor",
         "phishingHistoryStatus", "phishingExportJson", "phishingExportCsv",
         "phishingImportButton", "phishingImportFile", "phishingClearHistory",
-        "phishingStorageStatus", "phishingHistoryTotal", "phishingHistoryPending",
-        "phishingHistoryConfirmed"
+        "phishingStorageStatus", "phishingFollowupRows", "phishingKpiPending",
+        "phishingKpiInProcess", "phishingKpiFollowup", "phishingKpiCompleted",
+        "phishingManageDialog", "phishingManageForm", "phishingManageNextFollowup"
     ):
         assert f'id="{element_id}"' in html
     for feature in ("exportJson", "exportCsv", "importHistory", "parseCsv", "saveHistory", "renderHistory"):
@@ -57,16 +58,17 @@ def test_phase2_has_vendor_specific_templates_and_manual_status_control():
     for vendor in ("virustotal", "fortiguard", "google", "netcraft", "eset", "cloudflare", "urlabuse", "watchguard"):
         assert f'    {vendor}: {{' in js
     assert 'data-history-status' in js
-    assert 'Confirmado manualmente' in js
-    assert 'window.confirm("¿Confirmas que completaste el reporte, análisis o solicitud' in js
+    assert 'Completado · confirmado manualmente' in js
+    assert '¿Confirmas que el proveedor completó la gestión o que verificaste su resultado?' in js
 
 
 def test_report_requires_manual_confirmation_and_opening_portal_is_not_submission():
     _, html, js = _sources()
     assert 'class="phishing-confirm" disabled' in html
     assert 'Abrir el portal o copiar este texto no confirma un reporte.' in js
-    assert 'status:"portal_opened"' in js
-    assert 'status:"confirmed"' in js
+    assert 'status:["prepared","portal_opened"].includes(record.status) ? "portal_opened" : record.status' in js
+    assert 'pending_confirmation' in js
+    assert 'record.confirmedAt = now' in js
 
 
 def test_google_portal_url_is_prefilled_and_details_are_copied():
@@ -131,8 +133,8 @@ def test_v195_fortiguard_does_not_fake_url_prefill_and_google_choices_remain_man
 
 def test_v195_confirmation_requires_the_vendor_portal_to_have_been_opened():
     _, _, js = _sources()
-    assert 'if (!vendorStates[key]?.opened || vendorStates[key]?.confirmed) return;' in js
-    assert 'confirm.disabled = needsOneByOne ? (!allSelectedUrlsOpened || !!state.confirmed)' in js
+    assert 'if (!record || !vendorStates[key]?.opened' in js
+    assert 'confirm.disabled = needsOneByOne ? (!allSelectedUrlsOpened || registered)' in js
 
 
 def test_v198_watchguard_batch_and_cloudflare_required_fields_are_prepared():
@@ -232,7 +234,11 @@ def test_trendmicro_site_safety_center_uses_lookup_then_manual_reclassification(
     assert 'target.searchParams.set("url", selectedUrl)' in js
     assert 'findExactAction("Check Now")' in extension
     assert "Proceed to URL Reclassification Request" in extension
-    assert "Internet Security → Phishing" in extension
+    assert 'chooseTrendRadio("Suggest a different category")' not in extension
+    assert "Content: categoría actual conservada" in extension
+    assert 'formVersion: "1.3.5"' in extension
+    assert 'workflow.formVersion !== "1.3.5"' in extension
+    assert "no actives Suggest a different category" in js
     assert "confirmación por email" in html or "confirma el enlace recibido por email" in extension
 
 
@@ -243,3 +249,50 @@ def test_new_vendor_cards_do_not_displace_watchguard_and_virustotal_end_position
     assert vendors[-2:] == ["watchguard", "virustotal"]
     assert vendors.index("microsoft") < vendors.index("watchguard")
     assert vendors.index("trendmicro") < vendors.index("watchguard")
+
+
+def test_v1120_followup_center_replaces_ephemeral_activity_with_operational_queue():
+    _, html, js = _sources()
+    assert 'id="phishingTrackingTitle">Centro de seguimiento' in html
+    assert 'id="phishingFollowupRows"' in html
+    assert 'id="phishingKpiPending"' in html
+    assert 'id="phishingKpiInProcess"' in html
+    assert 'id="phishingKpiFollowup"' in html
+    assert 'id="phishingKpiCompleted"' in html
+    assert 'Actividad reciente de esta sesión' not in html
+    assert 'phishingActivityRows' not in js
+    assert 'addActivity(' not in js
+
+
+def test_v1120_has_actionable_states_followup_dates_and_observations():
+    _, html, js = _sources()
+    for status in ('prepared','portal_opened','submitted','pending_confirmation','followup','confirmed','rejected','cancelled'):
+        assert f'{status}:' in js
+    assert 'nextFollowUpAt' in js
+    assert 'phishingManageNote' in html
+    assert 'phishingManageNextFollowup' in html
+    assert 'followup-overdue' in js
+    assert 'data-followup-edit' in js
+
+
+def test_v1120_does_not_mark_portal_open_as_submitted_or_submission_as_completed():
+    _, _, js = _sources()
+    assert 'status:["prepared","portal_opened"].includes(record.status) ? "portal_opened" : record.status' in js
+    assert 'const newStatus = key === "trendmicro" ? "pending_confirmation" : "submitted";' in js
+    assert 'record.status === "confirmed"' in js
+    assert '["prepared","portal_opened"].includes(record.status)' in js
+
+
+def test_v1120_archive_is_collapsible_and_csv_preserves_followup_metadata():
+    _, html, js = _sources()
+    assert '<details class="phishing-archive-details">' in html
+    assert 'nextFollowUpAt' in js[js.index('function exportCsv()'):js.index('function parseCsv(')]
+    assert 'submittedAt:row.submittedAt,nextFollowUpAt:row.nextFollowUpAt' in js
+    assert 'schemaVersion:2' in js
+
+
+def test_v1120_tracking_queue_excludes_closed_rejected_and_cancelled_by_default():
+    _, _, js = _sources()
+    assert 'record.status === "rejected" || record.status === "cancelled"' in js
+    assert 'filter === "rejected" ? historyRecords.filter(record => record.status === "rejected")' in js
+    assert 'activeTrackingStatuses.has(record.status)' in js

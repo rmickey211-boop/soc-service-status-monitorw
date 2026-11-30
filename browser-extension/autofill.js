@@ -11,8 +11,14 @@
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/\s+/g, " ").trim();
-  const visible = el => !!(el && el.getClientRects().length &&
-    getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).display !== "none");
+  const visible = el => {
+    if (!el || !el.getClientRects || !el.getClientRects().length) return false;
+    try {
+      const view = el.ownerDocument?.defaultView || window;
+      const style = view.getComputedStyle(el);
+      return style.visibility !== "hidden" && style.display !== "none";
+    } catch (_) { return false; }
+  };
   const controls = () => [...document.querySelectorAll(
     'input:not([type="hidden"]),textarea,[contenteditable="true"],select,[role="combobox"]'
   )].filter(visible);
@@ -596,7 +602,7 @@
       .filter(visible)
       .filter(el => {
         const text = norm(el.innerText || el.textContent);
-        return text === target || text.startsWith(target + " ") || text.startsWith(target + "\n");
+        return text === target || (text.startsWith(target) && !/[\p{L}\p{N}]/u.test(text.charAt(target.length)));
       })
       .sort((a,b) => {
         const ar=a.getBoundingClientRect(), br=b.getBoundingClientRect();
@@ -640,9 +646,22 @@
 
   function findExactAction(text) {
     const target = norm(text);
-    return [...document.querySelectorAll("button,[role='button'],input[type='submit']")]
+    const selectors = [
+      "button",
+      "[role='button']",
+      "input[type='button']",
+      "input[type='submit']",
+      "input[type='reset']",
+      "input[type='image']"
+    ].join(",");
+    return [...document.querySelectorAll(selectors)]
       .filter(visible)
-      .find(el => norm(el.innerText || el.textContent || el.value) === target) || null;
+      .find(el => {
+        const label = el.value || el.getAttribute("aria-label") ||
+          el.getAttribute("title") || el.getAttribute("alt") ||
+          el.innerText || el.textContent || "";
+        return norm(label) === target;
+      }) || null;
   }
 
   async function fillMicrosoft(report) {
@@ -689,55 +708,463 @@
     ]);
   }
 
-  async function fillTrendMicro(report) {
-    const p = report.payload;
-    const url = (p.urls || [])[0] || "";
-    let filled = 0;
-    const notes = [];
-
-    let urlField = findField([
+  function findTrendMicroUrlField() {
+    const semanticPatterns = [
       "please type the url that you want to check",
-      "is it safe",
-      "url that you want to check"
-    ]);
-    if (!urlField) {
-      urlField = controls().find(el => {
-        const placeholder = norm(el.getAttribute("placeholder") || "");
-        return placeholder.includes("type the url") || placeholder === "url";
+      "url that you want to check",
+      "is it safe"
+    ];
+    let field = findField(semanticPatterns);
+    if (field) return field;
+
+    // Some Site Safety Center builds place the instruction beside the field,
+    // rather than associating it through a label/placeholder.
+    const anchors = [...document.querySelectorAll("label,p,span,div")]
+      .filter(visible)
+      .filter(el => {
+        const txt = norm(el.innerText || el.textContent);
+        return txt.includes("please type the url that you want to check") ||
+          txt === "is it safe";
+      })
+      .sort((a,b) => {
+        const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+        return (ar.width * ar.height) - (br.width * br.height);
       });
+
+    for (const anchor of anchors) {
+      let node = anchor;
+      for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
+        const nearby = [...node.querySelectorAll(
+          'input[type="url"],input[type="text"],input[type="search"],input:not([type])'
+        )].filter(visible).filter(el => !el.disabled && !el.readOnly);
+        if (nearby.length === 1) return nearby[0];
+        if (nearby.length > 1) {
+          const ar = anchor.getBoundingClientRect();
+          return nearby.sort((a,b) => {
+            const ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+            const da=Math.abs((ra.top+ra.height/2)-(ar.top+ar.height/2));
+            const db=Math.abs((rb.top+rb.height/2)-(ar.top+ar.height/2));
+            return da-db;
+          })[0];
+        }
+      }
     }
 
-    if (urlField && url && nativeSet(urlField, url)) {
-      filled++;
-      notes.push("URL de consulta");
-    } else if (url) {
-      notes.push("URL: verificar la precarga o ingresar manualmente");
+    // The public page has a dedicated URL field and an adjacent Check Now input.
+    // Prefer URL/text fields wider than a typical search icon/button; never take a button input.
+    const candidates = [...document.querySelectorAll(
+      'input[type="url"],input[type="text"],input[type="search"],input:not([type])'
+    )].filter(visible).filter(el => {
+      const type = norm(el.type || "text");
+      return ["url","text","search"].includes(type) &&
+        !el.disabled && !el.readOnly &&
+        el.getBoundingClientRect().width >= 160;
+    });
+    if (candidates.length === 1) return candidates[0];
+
+    // Last semantic fallback, still scoped to URL-like controls only.
+    return candidates.find(el => {
+      const clue = norm([
+        el.getAttribute("placeholder"), el.getAttribute("aria-label"),
+        el.getAttribute("name"), el.id, labelText(el)
+      ].join(" "));
+      return clue.includes("url") || clue.includes("website") || clue.includes("site");
+    }) || null;
+  }
+
+  function trendSearchRoots() {
+    // Trend Micro ha renderizado el selector público como modal con HTML no semántico.
+    // Se inspeccionan también Shadow DOM e iframes del mismo origen.
+    const roots = [];
+    const seen = new Set();
+    const visit = root => {
+      if (!root || seen.has(root)) return;
+      seen.add(root);
+      roots.push(root);
+      let nodes = [];
+      try { nodes = [...root.querySelectorAll("*")]; } catch (_) { return; }
+      for (const el of nodes) {
+        if (el.shadowRoot) visit(el.shadowRoot);
+        if (el.tagName === "IFRAME" || el.tagName === "FRAME") {
+          try { if (el.contentDocument) visit(el.contentDocument); } catch (_) { /* cross-origin */ }
+        }
+      }
+    };
+    visit(document);
+    return roots;
+  }
+
+  function trendElementText(el) {
+    return norm([
+      el.value,
+      el.getAttribute?.("aria-label"),
+      el.getAttribute?.("title"),
+      el.innerText,
+      el.textContent
+    ].filter(Boolean).join(" "));
+  }
+
+  function trendClickable(el) {
+    if (!el || !el.tagName) return false;
+    if (/^(A|BUTTON|INPUT)$/.test(el.tagName)) return true;
+    if (["button", "link"].includes(norm(el.getAttribute("role")))) return true;
+    if (el.hasAttribute("onclick") || typeof el.onclick === "function") return true;
+    if (el.hasAttribute("tabindex") && el.getAttribute("tabindex") !== "-1") return true;
+    const cls = typeof el.className === "string" ? el.className : "";
+    if (/(btn|button|clickable|action|link)/i.test(cls)) return true;
+    try { return el.ownerDocument.defaultView.getComputedStyle(el).cursor === "pointer"; }
+    catch (_) { return false; }
+  }
+
+  function findTrendAction(text) {
+    const target = norm(text);
+    const candidates = [];
+    for (const root of trendSearchRoots()) {
+      let nodes = [];
+      try { nodes = [...root.querySelectorAll("*")]; } catch (_) { continue; }
+      for (const el of nodes) {
+        if (!visible(el) || el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+        const value = trendElementText(el);
+        if (!value || !value.includes(target)) continue;
+        const rect = el.getBoundingClientRect();
+        candidates.push({
+          el,
+          exact: value === target,
+          textLength: value.length,
+          area: Math.max(1, rect.width * rect.height)
+        });
+      }
+    }
+    // Prefer the smallest visible text node/container matching the action,
+    // so a modal wrapper containing both choices is never clicked by mistake.
+    candidates.sort((a, b) => Number(b.exact) - Number(a.exact) ||
+      a.textLength - b.textLength || a.area - b.area);
+
+    for (const candidate of candidates) {
+      let node = candidate.el;
+      for (let depth = 0; node && depth < 9; depth++) {
+        if (trendClickable(node)) return node;
+        node = node.parentElement || node.getRootNode?.().host || null;
+      }
+      // A click on the text-bearing node bubbles to delegated handlers on parents.
+      return candidate.el;
+    }
+    return null;
+  }
+
+  function findTrendExactButton(text) {
+    const target = norm(text);
+    const selectors = "button,[role='button'],input[type='button'],input[type='submit']";
+    return [...document.querySelectorAll(selectors)]
+      .filter(visible)
+      .filter(el => !el.disabled && el.getAttribute("aria-disabled") !== "true")
+      .find(el => norm(el.value || el.getAttribute("aria-label") || el.innerText || el.textContent) === target) || null;
+  }
+
+  async function trendStage(workflow, stage, extra = {}) {
+    const next = { ...workflow, ...extra, stage, updatedAt: Date.now() };
+    await chrome.storage.local.set({ socTrendWorkflow: next });
+    return next;
+  }
+
+  function trendHasFormChoices() {
+    return !!findChoiceLabel("Dangerous") &&
+      (!!findChoiceLabel("Suggest a different category") ||
+       !!findChoiceLabel("The current category seems correct"));
+  }
+
+  function trendEmailField() {
+    const email = controls().find(el => el.matches('input[type="email"]'));
+    if (email) return email;
+    return findField(["email address", "email", "correo electrónico"]);
+  }
+
+  function trendCommentsField() {
+    const textarea = controls().find(el => el.tagName === "TEXTAREA" &&
+      /comments|comment|comentarios/i.test(labelText(el)));
+    if (textarea) return textarea;
+    return controls().find(el => el.tagName === "TEXTAREA" && !/url|search/i.test(labelText(el))) || null;
+  }
+
+  function trendRadioChoice(wanted) {
+    const target = norm(wanted);
+    const radios = [...document.querySelectorAll('input[type="radio"],[role="radio"]')].filter(visible);
+
+    const matchesText = value => {
+      const txt = norm(value);
+      return txt === target || (txt.startsWith(target) && !/[\p{L}\p{N}]/u.test(txt.charAt(target.length)));
+    };
+
+    // First preference: explicit native label association.
+    for (const control of radios) {
+      let labels = [];
+      try { labels = [...(control.labels || [])]; } catch (_) {}
+      const closest = control.closest("label");
+      if (closest && !labels.includes(closest)) labels.push(closest);
+      const aria = control.getAttribute("aria-label");
+      if (matchesText(aria)) return { control, label: labels[0] || control };
+      const match = labels.find(label => matchesText(label.innerText || label.textContent));
+      if (match) return { control, label: match };
     }
 
-    await sleep(250);
-    const checkButton = findExactAction("Check Now");
-    if (checkButton && !checkButton.disabled) {
-      checkButton.click();
-      filled++;
-      notes.push("Check Now");
-      showNotice(filled, [
-        ...notes,
-        "Revisa el resultado. Si corresponde, pulsa Reclassify Request y después Proceed to URL Reclassification Request.",
-        "En la solicitud, elige Safety rating: Dangerous; Content: Suggest a different category → Internet Security → Phishing.",
-        "Completa el correo del reportante, resuelve el CAPTCHA, envía y confirma el enlace recibido por email."
-      ], {
-        warning: "La búsqueda no equivale a una solicitud de reclasificación. El proceso queda pendiente hasta completar el formulario y confirmar el correo."
+    // Trend Micro's public form can render the radio and its text as siblings
+    // inside a row, with no <label for=...> association. Resolve the radio
+    // through the smallest ancestor containing exactly one visible radio.
+    const textNodes = [...document.querySelectorAll("label,span,div,p,li,td")]
+      .filter(visible)
+      .filter(el => matchesText(el.innerText || el.textContent))
+      .sort((a, b) => {
+        const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect();
+        return (ar.width * ar.height) - (br.width * br.height);
       });
+
+    for (const textNode of textNodes) {
+      let node = textNode;
+      for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
+        const contained = [...node.querySelectorAll('input[type="radio"],[role="radio"]')].filter(visible);
+        if (contained.length === 1) return { control: contained[0], label: textNode };
+        if (contained.length > 1) break;
+      }
+    }
+
+    // Last DOM-layout fallback: find the native radio on the same visual row,
+    // immediately to the left of the exact choice text (as in the portal UI).
+    for (const textNode of textNodes) {
+      const tr = textNode.getBoundingClientRect();
+      const nearby = radios.map(control => {
+        const r = control.getBoundingClientRect();
+        const vertical = Math.abs((r.top + r.bottom) / 2 - (tr.top + tr.bottom) / 2);
+        const horizontal = tr.left - r.right;
+        return { control, vertical, horizontal };
+      }).filter(x => x.vertical <= 18 && x.horizontal >= -12 && x.horizontal <= 110)
+        .sort((a, b) => a.vertical - b.vertical || a.horizontal - b.horizontal);
+      if (nearby.length) return { control: nearby[0].control, label: textNode };
+    }
+
+    // Preserve prior semantic fallback for unusual ARIA-only implementations.
+    return findChoiceLabel(wanted);
+  }
+
+  async function chooseTrendRadio(wanted) {
+    const found = trendRadioChoice(wanted);
+    if (!found) return false;
+    const { control, label } = found;
+    const isNative = control?.matches?.('input[type="radio"],input[type="checkbox"]');
+    const isChecked = () => isNative ? !!control.checked : control?.getAttribute?.("aria-checked") === "true";
+    if (!isChecked()) {
+      // Click the actual radio, not its surrounding row. On the public portal
+      // the row is a styled DIV and clicking it does not always change the input.
+      control.click();
+      await sleep(120);
+    }
+    if (isNative && !isChecked() && !control.disabled) {
+      // Defensive fallback for custom wrappers that suppress the native click.
+      control.checked = true;
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+      await sleep(80);
+    }
+    if (!isChecked() && label && label !== control) {
+      label.click();
+      await sleep(120);
+    }
+    return isChecked();
+  }
+
+  function trendBuildComments(payload) {
+    // Trend Micro's comments field must receive only the SOC Description/Evidence value.
+    // Do not prepend threat type or impersonated brand; those are separate SOC fields.
+    return String(payload.description || "").trim();
+  }
+
+  async function fillTrendMicroForm(report, workflow) {
+    const p = report.payload || {};
+    const notes = [];
+    let filled = 0;
+
+    // Safety Rating: only select Dangerous. Do not alter the CONTENT category section.
+    const ratingOK = await chooseTrendRadio("Dangerous");
+    if (ratingOK) { filled++; notes.push("Safety rating: Dangerous (verificado)"); }
+    else notes.push("No se pudo seleccionar Dangerous; revisar manualmente");
+
+    // Deliberately leave both CONTENT options untouched: do not activate
+    // "Suggest a different category" and do not fill its associated text box.
+    notes.push("Content: categoría actual conservada; sin sugerir una nueva categoría");
+
+    const email = String(p.email || "").trim();
+    const emailField = trendEmailField();
+    if (email && emailField && nativeSet(emailField, email) && String(emailField.value || "").trim() === email) {
+      filled++;
+      notes.push("Correo del reportante");
+    } else {
+      notes.push("Completar correo del reportante");
+    }
+
+    // The comments field receives exactly the SOC Description/Evidence value.
+    const comments = trendBuildComments(p);
+    const commentsField = trendCommentsField();
+    if (comments && commentsField && nativeSet(commentsField, comments) &&
+        String(commentsField.value || "").trim() === comments) {
+      filled++;
+      notes.push("Comentarios: descripción / evidencia del SOC únicamente");
+    } else {
+      notes.push(comments ? "Completar comentarios / evidencia" : "Descripción / evidencia vacía en el SOC");
+    }
+
+    // This public form does not ask for SOC reporter name. Owner/customer
+    // checkboxes and the current CONTENT classification are intentionally untouched.
+    await trendStage(workflow, "form-filled", {
+      formVersion: "1.3.5",
+      filledAt: Date.now(),
+      formNotes: notes
+    });
+    showNotice(filled, notes, {
+      message: "Formulario público de Trend Micro preparado con los datos del SOC.",
+      warning: "Verifica URL, Dangerous, correo y descripción. La sección CONTENT se conserva sin cambios: no se activa Suggest a different category ni se rellena su campo. Resuelve el CAPTCHA y pulsa OK manualmente después de revisar. No se ha enviado la solicitud."
+    });
+  }
+
+  async function runTrendMicroWorkflow() {
+    let workflow = null;
+    // Cada clic desde el SOC crea un socPendingReport nuevo. Si queda un
+    // workflow anterior (por ejemplo, form-filled), el reporte nuevo tiene
+    // prioridad y no debe quedar bloqueado por el estado previo.
+    for (let i = 0; i < 30; i++) {
+      const stored = await chrome.storage.local.get(["socPendingReport", "socTrendWorkflow"]);
+      const pending = stored.socPendingReport;
+      const existing = stored.socTrendWorkflow || null;
+      const pendingFresh = pending && pending.vendor === "trendmicro" &&
+        Number(pending.createdAt || 0) > 0 && Date.now() - Number(pending.createdAt) < 15 * 60 * 1000;
+      const existingTime = Number(existing?.updatedAt || existing?.createdAt || 0);
+      const pendingIsNewer = pendingFresh && Number(pending.createdAt) > existingTime;
+
+      if (pendingIsNewer || (pendingFresh && !existing)) {
+        const now = Date.now();
+        workflow = {
+          report: pending,
+          stage: "lookup",
+          createdAt: now,
+          updatedAt: now,
+          requestCreatedAt: Number(pending.createdAt)
+        };
+        // Store new workflow before removing its pending payload.
+        await chrome.storage.local.set({ socTrendWorkflow: workflow });
+        await chrome.storage.local.remove("socPendingReport");
+        break;
+      }
+
+      if (existing && existing.report && Date.now() - Number(existing.createdAt || 0) < 30 * 60 * 1000) {
+        workflow = existing;
+        break;
+      }
+
+      if (existing) await chrome.storage.local.remove("socTrendWorkflow");
+      if (pending && !pendingFresh) await chrome.storage.local.remove("socPendingReport");
+      await sleep(500);
+    }
+
+    if (!workflow || !workflow.report || Date.now() - Number(workflow.createdAt || 0) > 30 * 60 * 1000) {
+      if (workflow) await chrome.storage.local.remove("socTrendWorkflow");
       return;
     }
+    // 1.3.5 always re-applies the current form values. Older versions marked
+    // the form complete even when the content category had been changed.
+    if (workflow.stage === "form-filled" && workflow.formVersion !== "1.3.5") {
+      workflow = await trendStage(workflow, "form-loading", { formNotes: [], retryFromLegacyVersion: true });
+    }
+    if (workflow.stage === "form-filled" && workflow.formVersion === "1.3.5") return;
+    // Reintenta el llenado cuando una versión anterior guardó "form-filled"
+    // aunque todavía usara los selectores equivocados del formulario.
+    if (workflow.stage === "form-filled" && workflow.formVersion !== "1.3.4") {
+      workflow = await trendStage(workflow, "form-loading", { formNotes: [], retryFromLegacyVersion: true });
+    }
+    if (workflow.stage === "form-filled" && workflow.formVersion === "1.3.4") return;
 
-    showNotice(filled, [
-      ...notes,
-      "Pulsa Check Now manualmente. Después sigue Reclassify Request → Proceed to URL Reclassification Request.",
-      "Elige Dangerous e Internet Security → Phishing, completa el correo del reportante, resuelve el CAPTCHA y confirma el enlace recibido por email."
-    ], {
-      warning: "La solicitud no queda enviada ni verificada automáticamente."
-    });
+    const report = workflow.report;
+    const url = String((report.payload?.urls || [])[0] || "").trim();
+    const deadline = Date.now() + 120000;
+    let lastNoticeStage = "";
+    // Si el analista recargó la pestaña mientras el modal estaba abierto,
+    // el estado persiste en storage pero el modal del portal desaparece.
+    // En ese caso se vuelve a abrir una sola vez desde el botón Reclassify Request.
+    let resumeRequestMenu = workflow.stage === "request-menu-open";
+
+    while (Date.now() < deadline) {
+      const stored = await chrome.storage.local.get("socTrendWorkflow");
+      workflow = stored.socTrendWorkflow || workflow;
+      if (workflow.stage === "form-filled") return;
+
+      if (workflow.stage === "lookup") {
+        const urlField = findTrendMicroUrlField();
+        const checkButton = findExactAction("Check Now");
+        if (urlField && url && String(urlField.value || "").trim() !== url) {
+          nativeSet(urlField, url);
+        }
+        if (urlField && url && String(urlField.value || "").trim() === url &&
+            checkButton && !checkButton.disabled && checkButton.getAttribute("aria-disabled") !== "true") {
+          workflow = await trendStage(workflow, "awaiting-result", { checkedUrl: url });
+          checkButton.click();
+          showNotice(1, ["URL completada", "Check Now pulsado"], {
+            message: "Consulta enviada a Trend Micro. La extensión continuará al aparecer el resultado.",
+            warning: "Se automatizará la apertura de la solicitud pública y la carga de los datos; CAPTCHA y confirmación final seguirán siendo manuales."
+          });
+        } else if (lastNoticeStage !== "lookup") {
+          lastNoticeStage = "lookup";
+          showNotice(urlField ? 1 : 0, [urlField ? "URL lista" : "No se detectó el campo URL", "Esperando el botón Check Now"], {
+            message: "Preparando consulta de Trend Micro.",
+            warning: "Si el portal no muestra Check Now, completa la consulta manualmente; la extensión seguirá observando la página."
+          });
+        }
+      }
+
+      if (workflow.stage === "awaiting-result") {
+        const reclassify = findTrendAction("Reclassify Request");
+        if (reclassify) {
+          workflow = await trendStage(workflow, "request-menu-open");
+          reclassify.click();
+          await sleep(300);
+        }
+      }
+
+      if (workflow.stage === "request-menu-open") {
+        const proceed = findTrendAction("Proceed to URL Reclassification Request");
+        if (proceed) {
+          resumeRequestMenu = false;
+          workflow = await trendStage(workflow, "form-loading");
+          proceed.click();
+          await sleep(500);
+        } else if (resumeRequestMenu) {
+          const reopen = findTrendAction("Reclassify Request");
+          if (reopen) {
+            resumeRequestMenu = false;
+            reopen.click();
+            await sleep(550);
+          }
+        }
+      }
+
+      if (workflow.stage === "form-loading" || workflow.stage === "request-menu-open") {
+        if (trendHasFormChoices() && trendEmailField()) {
+          await fillTrendMicroForm(report, workflow);
+          return;
+        }
+      }
+
+      await sleep(800);
+    }
+
+    const latest = await chrome.storage.local.get("socTrendWorkflow");
+    workflow = latest.socTrendWorkflow || workflow;
+    if (workflow.stage !== "form-filled") {
+      showNotice(0, [
+        "La automatización no pudo identificar el siguiente control del portal.",
+        "Continúa manualmente con Reclassify Request → Proceed to URL Reclassification Request.",
+        "Después selecciona Dangerous; conserva la categoría CONTENT actual y revisa correo / descripción."
+      ], {
+        message: "Trend Micro necesita una revisión manual para continuar.",
+        warning: "No se envió ninguna solicitud. Resuelve el CAPTCHA y confirma solo después de validar todos los datos."
+      });
+    }
   }
 
   async function fillOther(report) {
@@ -787,6 +1214,10 @@
   }
 
   async function run() {
+    if (VENDOR === "trendmicro") {
+      await runTrendMicroWorkflow();
+      return;
+    }
     for (let i = 0; i < 30; i++) {
       const { socPendingReport } = await chrome.storage.local.get("socPendingReport");
       if (socPendingReport && socPendingReport.vendor === VENDOR &&

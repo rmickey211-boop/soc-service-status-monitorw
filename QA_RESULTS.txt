@@ -50,3 +50,19 @@ v1.11.0: integración SmartScreen (hasta 20 URLs por lote SOC, modo Specify URLs
 
 
 Verificación final v1.11.0: 103 pruebas automatizadas aprobadas. Sintaxis JavaScript validada para app.js, autofill.js y bridge.js. Manifest v1.2.0 incluye host permissions y content scripts de Microsoft SmartScreen y Trend Micro. La automatización de campos se contrastó con la estructura pública documentada de los formularios; CAPTCHA, envío y confirmación por correo permanecen manuales.
+
+
+Corrección v1.11.1 / extensión 1.3.5 (2026-11-30): Trend Micro ya no activa Suggest a different category ni rellena su campo. Solo selecciona Dangerous, conserva la selección CONTENT existente, completa email y copia exclusivamente la descripción/evidencia. Un nuevo clic desde el SOC invalida el workflow anterior para permitir reportes sucesivos. Pruebas de navegador Chromium simuladas: dos ejecuciones consecutivas, Dangerous checked, CONTENT current checked, Suggest unchecked, categoría vacía, correo y descripción coincidentes con el nuevo payload.
+
+QA final v1.11.1 / extensión 1.3.5:
+- pytest: 103 aprobadas, 2 advertencias deprecación FastAPI no bloqueantes.
+- Node --check: app/static/app.js, browser-extension/autofill.js y browser-extension/bridge.js sin errores de sintaxis.
+- Chromium headless (formulario DOM simulado): dos solicitudes consecutivas completadas a partir de estados previos `form-filled`; en ambas Dangerous=true, categoría actual=true, Suggest a different category=false, campo de categoría vacío, correo y comentarios idénticos a los datos respectivos de cada reporte.
+- Chromium headless (puente simulado): nuevo dispatch Trend Micro guarda el nuevo payload e invalida el workflow anterior.
+- No se realizó una prueba en vivo contra el dominio de Trend Micro desde este entorno. CAPTCHA, botón OK y confirmación por email siguen siendo manuales.
+
+
+v1.12.0 — Centro de seguimiento (2026-11-30): se sustituyó “Actividad reciente de esta sesión” por una bandeja de pendientes con KPIs, filtros, prioridad de vencimientos, estados operativos, observaciones y próxima fecha de seguimiento. Bitácora histórica plegada; importación/exportación se conserva y CSV incluye submittedAt/nextFollowUpAt. Persistencia sigue siendo localStorage, explícitamente no compartida. Portal abierto no se considera envío; Trend Micro enviado queda como confirmación pendiente.
+
+
+Validación v1.12.0 final (30-11-2026): `pytest -q`: 108 pruebas aprobadas, 2 advertencias deprecación FastAPI ya existentes; `node --check app/static/app.js`: OK. Prueba UI en Chromium headless con reporte sintético: preparación → portal abierto → solicitud enviada → edición de seguimiento → fecha vencida y observación → completado → salida de la bandeja y permanencia en bitácora. Sin errores JS de página. La persistencia comprobada sigue siendo localStorage del navegador.
