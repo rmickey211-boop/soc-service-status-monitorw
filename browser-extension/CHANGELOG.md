@@ -1,10 +1,7 @@
 # Cambios
 
-## 1.0.8
-- Renombra el dato de responsable a «Reportante».
-- Cloudflare y URLAbuse reciben el valor del campo Reportante.
-- Correo del reportante se conserva como dato local temporal para Cloudflare.
-- Eliminada la referencia interna / ticket del paquete enviado a proveedores.
-
-## 1.0.7
-- Cloudflare: completar campos obligatorios del reporte.
+## 1.2.0
+- Microsoft Defender SmartScreen: completa URLs en Specify URLs, marca Phishing y elige Spanish. CAPTCHA y envío manuales.
+- Trend Micro Site Safety Center: precarga URL, intenta Check Now y documenta la ruta pública de reclasificación.
+- Reclassify Request, Dangerous, Internet Security → Phishing, CAPTCHA, envío y confirmación por correo siguen bajo control humano.
+- Si Trend Micro deriva a Business Support Portal para clientes empresariales, puede requerir login.

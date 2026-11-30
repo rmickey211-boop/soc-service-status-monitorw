@@ -40,3 +40,13 @@ Resultado final v1.9.9: 95 pruebas aprobadas, 2 advertencias deprecación FastAP
 v1.10.0: corregida expresión de validación del correo Cloudflare; feedback por campo, foco automático y guía explícita cuando las URLs están bloqueadas por historial. Pruebas de regresión incluidas.
 
 Validación final v1.10.0: 97 pruebas aprobadas (2 advertencias deprecación FastAPI no bloqueantes). Syntax-check JS aprobado para app, bridge y autofill. Verificada regex Cloudflare con correo estándar por Node.
+
+
+v1.10.1: WatchGuard y VirusTotal ubicados al final de las tarjetas con etiqueta LOGIN · MANUAL. La extensión 1.1.0 deja carga manual luego del login y no ejecuta acciones en ambos portales.
+Pruebas v1.10.1: 99 aprobadas; 2 advertencias no bloqueantes por uso de FastAPI on_event deprecado. Node --check aprobado para app.js, autofill.js y bridge.js.
+
+
+v1.11.0: integración SmartScreen (hasta 20 URLs por lote SOC, modo Specify URLs, Phishing, Spanish, CAPTCHA/Submit manual) y Trend Micro (URL de consulta precargada + Check Now; reclasificación Dangerous / Internet Security → Phishing con correo, CAPTCHA y verificación por email). 5 pruebas nuevas de regresión.
+
+
+Verificación final v1.11.0: 103 pruebas automatizadas aprobadas. Sintaxis JavaScript validada para app.js, autofill.js y bridge.js. Manifest v1.2.0 incluye host permissions y content scripts de Microsoft SmartScreen y Trend Micro. La automatización de campos se contrastó con la estructura pública documentada de los formularios; CAPTCHA, envío y confirmación por correo permanecen manuales.

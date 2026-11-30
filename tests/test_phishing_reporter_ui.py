@@ -139,7 +139,7 @@ def test_v198_watchguard_batch_and_cloudflare_required_fields_are_prepared():
     _, html, js = _sources()
     assert 'urls.map(url => `${url}, Phishing and Other Frauds`).join("\\n")' in js
     assert 'email:$p("phishingEmail").value.trim()' in js
-    assert 'email:key === "cloudflare" ? preparedPayload.email : ""' in js
+    assert 'email:(key === "cloudflare" || key === "trendmicro") ? preparedPayload.email : ""' in js
     assert 'Correo del reportante' in html
 
 
@@ -182,3 +182,64 @@ def test_duplicate_only_batches_explain_why_vendor_buttons_are_disabled():
     assert "No se habilitaron los portales porque las" in js
     assert "activa “Permitir repetir URLs ya registradas” y vuelve a validar" in js
     assert "Bloqueado por historial" in js
+
+
+def test_watchguard_and_virustotal_are_last_and_require_login_manual_load():
+    _, html, js = _sources()
+    import re
+    vendors = re.findall(r'<article class="phishing-vendor-card" data-vendor="([^"]+)"', html)
+    assert vendors[-2:] == ["watchguard", "virustotal"]
+    for vendor in ("watchguard", "virustotal"):
+        card = html[html.index(f'data-vendor="{vendor}"'):]
+        card = card[:card.index("</article>")]
+        assert "LOGIN · MANUAL" in card
+        assert "iniciar sesión" in card.lower()
+        assert "CARGA MANUAL" in card
+    assert "carga manual tras iniciar sesión" in js.lower()
+
+
+def test_manual_login_vendors_are_not_auto_filled_by_extension():
+    extension = Path(__file__).resolve().parents[1] / "browser-extension" / "autofill.js"
+    js = extension.read_text(encoding="utf-8")
+    assert 'if (VENDOR === "virustotal") { showManualLoginNotice(report); return; }' in js
+    assert 'else if (VENDOR === "watchguard") {\n      showManualLoginNotice(report);\n      return;\n    }' in js
+    assert "fillVirusTotal(report)" not in js
+    assert "nativeSet(input, url)" not in js
+
+
+def test_microsoft_and_trendmicro_are_registered_in_extension_bridge():
+    bridge = (Path(__file__).resolve().parents[1] / "browser-extension" / "bridge.js").read_text(encoding="utf-8")
+    assert '"microsoft","trendmicro"' in bridge
+    assert 'detail.vendor === "trendmicro"' in bridge
+
+
+def test_microsoft_smart_screen_card_and_extension_prepare_guest_phishing_report():
+    _, html, js = _sources()
+    extension = (Path(__file__).resolve().parents[1] / "browser-extension" / "autofill.js").read_text(encoding="utf-8")
+    assert 'data-vendor="microsoft"' in html
+    assert "feedback.smartscreen.microsoft.com" in html
+    assert "Specify URLs" in extension
+    assert 'chooseTextOption("Phishing")' in extension
+    assert 'chooseOption(languageControl, "Spanish")' in extension
+    assert "CAPTCHA" in html
+
+
+def test_trendmicro_site_safety_center_uses_lookup_then_manual_reclassification():
+    _, html, js = _sources()
+    extension = (Path(__file__).resolve().parents[1] / "browser-extension" / "autofill.js").read_text(encoding="utf-8")
+    assert 'data-vendor="trendmicro"' in html
+    assert "Trend Micro requiere un correo válido" in js
+    assert 'target.searchParams.set("url", selectedUrl)' in js
+    assert 'findExactAction("Check Now")' in extension
+    assert "Proceed to URL Reclassification Request" in extension
+    assert "Internet Security → Phishing" in extension
+    assert "confirmación por email" in html or "confirma el enlace recibido por email" in extension
+
+
+def test_new_vendor_cards_do_not_displace_watchguard_and_virustotal_end_position():
+    _, html, _ = _sources()
+    import re
+    vendors = re.findall(r'<article class="phishing-vendor-card" data-vendor="([^"]+)"', html)
+    assert vendors[-2:] == ["watchguard", "virustotal"]
+    assert vendors.index("microsoft") < vendors.index("watchguard")
+    assert vendors.index("trendmicro") < vendors.index("watchguard")

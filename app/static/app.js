@@ -1314,7 +1314,8 @@ loadExecutiveDashboard();
   const vendorNames = {
     virustotal: "VirusTotal", fortiguard: "FortiGuard", google: "Google Safe Browsing",
     netcraft: "Netcraft", eset: "ESET", cloudflare: "Cloudflare",
-    urlabuse: "URLAbuse", watchguard: "WatchGuard"
+    urlabuse: "URLAbuse", microsoft: "Microsoft Defender SmartScreen",
+    trendmicro: "Trend Micro Site Safety Center", watchguard: "WatchGuard"
   };
   const vendorTemplates = {
     virustotal: {
@@ -1352,6 +1353,16 @@ loadExecutiveDashboard();
       purpose: "Reportar URLs sospechosas asociadas a phishing, fraude, malware u otra actividad maliciosa.",
       guidance: "Completa los datos solicitados por el portal. Revisa qué información del reportante puede quedar visible públicamente antes de enviar el formulario."
     },
+    microsoft: {
+      subject: "Reporte de sitio de phishing — Microsoft Defender SmartScreen",
+      purpose: "Reportar URLs que suplantan sitios legítimos para obtener credenciales o información sensible.",
+      guidance: "Formulario de invitado. Permite hasta 100 URLs por envío en el portal; el módulo SOC prepara hasta 20 por lote. Selecciona Phishing y el idioma principal del sitio (Español para páginas en español). CAPTCHA y envío son manuales."
+    },
+    trendmicro: {
+      subject: "Solicitud de revisión de URL — Trend Micro Site Safety Center",
+      purpose: "Solicitar que Trend Micro analice o reclasifique una URL que presenta comportamiento de phishing.",
+      guidance: "Primero consulta la URL con Check Now. Si corresponde, pulsa Reclassify Request y Proceed to URL Reclassification Request; solicita la clasificación Dangerous y la categoría Internet Security → Phishing. Introduce el correo del reportante, resuelve el CAPTCHA y confirma el enlace recibido por email."
+    },
     watchguard: {
       subject: "Solicitud de revisión de categoría — WatchGuard",
       purpose: "Solicitar revisión de la categoría de una URL cuando esté sin clasificar o se encuentre categorizada incorrectamente.",
@@ -1366,6 +1377,8 @@ loadExecutiveDashboard();
     eset:"https://phishing.eset.com/es-cl/report",
     cloudflare:"https://abuse.cloudflare.com/",
     urlabuse:"https://urlabuse.com/report",
+    microsoft:"https://feedback.smartscreen.microsoft.com/en-us/wdsi/support/report-unsafe-site-guest",
+    trendmicro:"https://global.sitesafety.trendmicro.com/",
     watchguard:"https://www.watchguard.com/securityportal/UrlCategorization.aspx"
   };
   const HISTORY_KEY = "soc_service_status_monitor_phishing_history_v1";
@@ -1497,6 +1510,7 @@ loadExecutiveDashboard();
   function actionLabel(vendor) {
     if (vendor === "fortiguard" || vendor === "watchguard") return "Confirmar gestión realizada";
     if (vendor === "virustotal") return "Confirmar análisis realizado";
+    if (vendor === "trendmicro") return "Confirmar solicitud de reclasificación";
     return "Confirmar reporte realizado";
   }
   function updateVendorCard(card) {
@@ -1573,10 +1587,10 @@ loadExecutiveDashboard();
     preparedPayload = null;
     resetVendorStates("Datos modificados · vuelve a preparar el lote");
   }
-  const singleUrlVendors = new Set(["virustotal","fortiguard","google","eset","cloudflare","urlabuse"]);
+  const singleUrlVendors = new Set(["virustotal","fortiguard","google","eset","cloudflare","urlabuse","trendmicro"]);
   function workflowType(vendor) {
     if (vendor === "virustotal") return "analysis";
-    if (vendor === "fortiguard" || vendor === "watchguard") return "category-review";
+    if (vendor === "fortiguard" || vendor === "watchguard" || vendor === "trendmicro") return "category-review";
     if (vendor === "cloudflare") return "abuse-report";
     return "phishing-report";
   }
@@ -1598,7 +1612,7 @@ loadExecutiveDashboard();
     const context = reportContext(payload);
     const add = (label, value, options = {}) => ({label, value:String(value ?? ""), copy:options.copy !== false, autoCopy:!!options.autoCopy, manual:!!options.manual, hint:options.hint || ""});
     if (vendorKey === "virustotal") return [
-      add("URL para analizar", urlText, {autoCopy:true, hint:"Pega la URL en VirusTotal para iniciar el análisis. Esto consulta reputación; no es un reporte directo a cada motor."})
+      add("URL para analizar · carga manual tras iniciar sesión", urlText, {autoCopy:true, hint:"Inicia sesión en VirusTotal. Pega esta URL en “Search or scan a URL” y pulsa “Search” manualmente. La extensión no completa ni ejecuta la búsqueda."})
     ];
     if (vendorKey === "fortiguard") return [
       add("URL para consultar", urlText, {autoCopy:true, hint:"FortiGuard no documenta un parámetro público de precarga para este formulario. La URL se copia automáticamente; pégala en el campo de Web Filter Lookup."}),
@@ -1637,9 +1651,21 @@ loadExecutiveDashboard();
       add("Your name or nickname", payload.reporter || "Completar manualmente con un alias autorizado", {copy:false, manual:true, hint:"ATENCIÓN: URLAbuse indica que este nombre se muestra públicamente como remitente. No pegues el nombre personal del reportante si no está autorizado."}),
       add("Type of abuse", "Phishing", {copy:false, manual:true, hint:"Marca manualmente la opción Phishing."})
     ];
+    if (vendorKey === "microsoft") return [
+      add("URLs para reportar · una por línea", urlText, {autoCopy:true, hint:"El formulario de Microsoft permite hasta 100 URLs por envío; el módulo SOC limita este lote a 20. Elige Specify URLs, amenaza Phishing e idioma Spanish."}),
+      add("Threat type", "Phishing", {hint:"Marca Phishing. No selecciones Malware unless la evidencia también lo respalda."}),
+      add("Language", "Spanish", {hint:"Selecciona Spanish si el contenido principal de las páginas está en español."})
+    ];
+    if (vendorKey === "trendmicro") return [
+      add("URL para consultar", urlText, {autoCopy:true, hint:"Trend Micro consulta una URL por vez. El SOC abre el Site Safety Center con esta URL precargada y la extensión intenta pulsar Check Now."}),
+      add("Safety rating", "Dangerous", {hint:"Después de Check Now, pulsa Reclassify Request y elige Proceed to URL Reclassification Request. Selecciona Dangerous porque reportas phishing confirmado."}),
+      add("Content category", "Internet Security → Phishing", {hint:"En Content, elige Suggest a different category y selecciona Internet Security → Phishing."}),
+      add("Email address", payload.email || "", {hint:"Correo del reportante. Trend Micro enviará un enlace de confirmación; la solicitud no queda completada hasta verificarlo."}),
+      add("Comments", payload.description || "", {hint:"Descripción/evidencia del SOC. Campo opcional según el formulario."})
+    ];
     if (vendorKey === "watchguard") return [
-      add("URLs y categoría sugerida", urls.map(url => `${url}, Phishing and Other Frauds`).join("\n"), {autoCopy:true, hint:"Pega en Enter uncategorized/miscategorized URLs. La documentación de WatchGuard permite varias URLs, una por línea, con categoría sugerida."}),
-      add("Categoría oficial sugerida", "Phishing and Other Frauds", {hint:"Categoría de WebBlocker documentada por WatchGuard. El reportante debe verificar que esté disponible en el portal y que corresponda a la evidencia."})
+      add("URLs y categoría sugerida · carga manual tras iniciar sesión", urls.map(url => `${url}, Phishing and Other Frauds`).join("\n"), {autoCopy:true, hint:"Inicia sesión en WatchGuard y pega manualmente este bloque en el formulario de URL Categorization. Revisa las URLs y la categoría antes de solicitar la revisión."}),
+      add("Categoría oficial sugerida", "Phishing and Other Frauds", {hint:"Categoría sugerida para revisión manual. Confirma que corresponda a la evidencia y que esté disponible en el portal."})
     ];
     return [add("URL(s)", urlText, {autoCopy:true}), add("Descripción", context)];
   }
@@ -1658,6 +1684,11 @@ loadExecutiveDashboard();
       target.searchParams.set("url", selectedUrl);
       return target.toString();
     }
+    if (selectedUrl && vendorKey === "trendmicro") {
+      const target = new URL(base);
+      target.searchParams.set("url", selectedUrl);
+      return target.toString();
+    }
     return base;
   }
   function buildRecordDetails(record) {
@@ -1673,6 +1704,11 @@ loadExecutiveDashboard();
     const guidance = vendorTemplates[vendorKey]?.guidance || "Copia cada dato y pégalo en el campo equivalente del portal externo.";
     let extra = "El portal se abrió en otra pestaña. Copia cada campo por separado y pégalo en su campo equivalente; el envío siempre se realiza y confirma en el sitio del proveedor.";
     if (vendorKey === "fortiguard") extra += " La URL se copia al portapapeles; pégala en el campo de Web Filter Lookup. Si la clasificación es incorrecta o no está asignada, utiliza Request a Review o el formulario oficial de revisión.";
+    if (vendorKey === "virustotal") extra += " Requiere iniciar sesión. Pega la URL manualmente en “Search or scan a URL” y pulsa Search. La extensión no completa ni inicia la búsqueda.";
+    if (vendorKey === "watchguard") extra += " Requiere iniciar sesión. Pega manualmente el bloque de URLs y categorías sugeridas en el formulario. La extensión no completa ni envía la solicitud.";
+    if (vendorKey === "microsoft") extra += " Formulario de invitado: la extensión completa URLs, método Specify URLs, Phishing e idioma Spanish. CAPTCHA y envío permanecen manuales.";
+    if (vendorKey === "trendmicro") extra += " La URL se consulta primero. Luego debes pulsar Reclassify Request, elegir Dangerous e Internet Security → Phishing, revisar el correo, resolver CAPTCHA y confirmar el enlace recibido.";
+
     if (vendorKey === "google") extra += " La URL va en el enlace; debes seleccionar manualmente Ingeniería social y Phishing bancario o financiero.";
     if (vendorKey === "cloudflare") extra += " Solo se completan los campos obligatorios del formulario: nombre, correo y confirmación, URLs de evidencia y descripción. Los campos opcionales quedan vacíos."
     if (vendorKey === "urlabuse") extra += " El nombre del reportante puede quedar visible públicamente.";
@@ -1762,6 +1798,18 @@ loadExecutiveDashboard();
         feedback.className = "phishing-feedback error";
         descriptionField.focus();
         descriptionField.scrollIntoView({behavior:"smooth",block:"center"});
+        return;
+      }
+    }
+    if (selected.some(card => card.dataset.vendor === "trendmicro")) {
+      const emailField = $p("phishingEmail");
+      const email = emailField.value.trim();
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(email);
+      if (!validEmail) {
+        feedback.textContent = "Trend Micro requiere un correo válido para enviar el enlace de confirmación. Completa Correo del reportante.";
+        feedback.className = "phishing-feedback error";
+        emailField.focus();
+        emailField.scrollIntoView({behavior:"smooth",block:"center"});
         return;
       }
     }
@@ -2067,7 +2115,7 @@ loadExecutiveDashboard();
       try {
         window.dispatchEvent(new CustomEvent("soc-phishing-extension-dispatch", {detail:{
           vendor:key,
-          payload:{brand:preparedPayload.brand, reporter:preparedPayload.reporter, email:key === "cloudflare" ? preparedPayload.email : "",
+          payload:{brand:preparedPayload.brand, reporter:preparedPayload.reporter, email:(key === "cloudflare" || key === "trendmicro") ? preparedPayload.email : "",
             category:preparedPayload.category, description:preparedPayload.description,
             urls:payloadUrls(key, preparedPayload, selectedUrl)}
         }}));
@@ -2103,7 +2151,7 @@ loadExecutiveDashboard();
     });
     card.querySelector(".phishing-confirm").addEventListener("click", () => {
       if (!vendorStates[key]?.opened || vendorStates[key]?.confirmed) return;
-      const verb = key === "fortiguard" || key === "watchguard" ? "la gestión" : (key === "virustotal" ? "el análisis" : "el reporte");
+      const verb = key === "fortiguard" || key === "watchguard" ? "la gestión" : (key === "virustotal" ? "el análisis" : (key === "trendmicro" ? "la solicitud de reclasificación y confirmación por email" : "el reporte"));
       const detail = singleUrlVendors.has(key) ? `¿Confirmas que completaste ${verb} para TODAS las URLs preparadas de ${vendorNames[key]}? Abrir el portal no cuenta como envío ni análisis.` : `¿Confirmas que completaste ${verb} en el portal de ${vendorNames[key]}?`;
       if (!window.confirm(`${detail} Esta confirmación es manual; la plataforma no puede verificar la gestión.`)) return;
       const time = new Date().toLocaleString("es-CL");

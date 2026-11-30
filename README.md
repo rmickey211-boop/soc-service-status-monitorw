@@ -1,4 +1,4 @@
-# SOC Service Status Monitor — v1.10.0 (Phishing Reporter · corrección de validación)
+# SOC Service Status Monitor — v1.11.0 (Phishing Reporter · Microsoft + Trend Micro)
 
 Panel web de consulta del estado de plataformas y de inteligencia pública de ciberamenazas. Esta entrega corrige la navegación de la interfaz modular.
 
@@ -8,7 +8,7 @@ Panel web de consulta del estado de plataformas y de inteligencia pública de ci
 2. **SOC Global Threat Intelligence:** noticias públicas de ciberseguridad con filtros temporales y temáticos.
 3. **Ransomware Tracker:** publicaciones públicas de RansomLook, con filtros por período/grupo y mapa de países cuando el país puede identificarse explícitamente.
 4. **Vulnerability Intelligence:** CISA KEV, CVE de NVD y enriquecimiento EPSS de FIRST cuando está disponible.
-5. **Phishing URL Reporter:** preparación de reportes para VirusTotal, FortiGuard, Google Safe Browsing, Netcraft, ESET, Cloudflare, URLAbuse y WatchGuard.
+5. **Phishing URL Reporter:** preparación de reportes y revisiones para FortiGuard, Google Safe Browsing, Netcraft, ESET, Cloudflare, URLAbuse, Microsoft Defender SmartScreen, Trend Micro Site Safety Center, WatchGuard y VirusTotal.
 
 
 ## Fuentes y criterios
@@ -40,7 +40,7 @@ Para actualizar: reemplazar el contenido del repositorio GitHub existente con el
 - Estados de seguimiento: preparado/pendiente, portal abierto, confirmado por analista y descartado/cancelado. La confirmación continúa siendo manual y no demuestra que el vendor haya aceptado el reporte.
 - Exportación completa del historial a JSON o CSV e importación de respaldos en ambos formatos. La importación evita agregar registros que ya tengan el mismo identificador.
 - Filtros de historial por texto, vendor y estado; acciones para copiar nuevamente la plantilla, abrir el portal o eliminar un registro.
-- Plantillas de texto diferenciadas para VirusTotal, FortiGuard, Google Safe Browsing, Netcraft, ESET, Cloudflare, URLAbuse y WatchGuard. Se distingue análisis, reporte de abuso y solicitud de recategorización.
+- Plantillas de texto diferenciadas para los 10 proveedores del módulo. Se distingue análisis, reporte de abuso, reporte de phishing y solicitud de recategorización.
 - No se agregan APIs de vendors, extensiones, dependencias Python, endpoints, tablas SQLite ni envío automatizado. No se automatiza autenticación, CAPTCHA ni el envío externo.
 - El almacenamiento local no es un repositorio central: cada navegador y perfil conserva su propio historial. Se recomienda exportar respaldos periódicos y evitar URLs con tokens, credenciales, datos personales o secretos. El sistema limita el tamaño del historial local para respetar las cuotas habituales del navegador.
 
@@ -337,3 +337,14 @@ Se renombró el campo de responsable del reporte como Reportante y Correo del an
 - La validación señala y enfoca el campo específico que falta o tiene formato incorrecto.
 - Si todas las URLs de los vendors seleccionados están repetidas en el historial, se explica cómo habilitar una nueva gestión justificada.
 - Se conserva la protección contra reportes duplicados.
+
+
+## Phishing URL Reporter v1.10.1
+WatchGuard y VirusTotal aparecen como las dos últimas tarjetas. Ambos se identifican como portales que requieren login y carga manual. El SOC prepara y copia los datos, y la extensión muestra instrucciones sin automatizar esos dos portales.
+
+
+## Phishing URL Reporter v1.11.0
+Se agregan Microsoft Defender SmartScreen y Trend Micro Site Safety Center. SmartScreen admite hasta 100 URLs y el módulo prepara un máximo de 20, con Phishing/Spanish; CAPTCHA y Submit manuales. Trend Micro inicia la consulta con URL precargada y Check Now; la reclasificación posterior se hace como Dangerous / Internet Security → Phishing, con email, CAPTCHA y confirmación manual.
+
+- Microsoft SmartScreen: formulario invitado, hasta 20 URLs en el lote SOC, selección Phishing/Spanish, CAPTCHA y Submit manuales.
+- Trend Micro Site Safety Center: consulta inicial de URL, Check Now asistido y flujo posterior de reclasificación Dangerous / Internet Security → Phishing, con CAPTCHA y confirmación de email manuales.

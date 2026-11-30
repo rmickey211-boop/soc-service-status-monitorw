@@ -1,7 +1,7 @@
 // Automatización asistida. Nunca pulsa botones de envío ni resuelve CAPTCHA.
 (() => {
   const HOST = location.hostname.toLowerCase();
-  const VENDOR = HOST.includes("virustotal") ? "virustotal" : HOST.includes("fortiguard") ? "fortiguard" :
+  const VENDOR = HOST.includes("smartscreen.microsoft.com") ? "microsoft" : HOST.includes("sitesafety.trendmicro.com") ? "trendmicro" : HOST.includes("virustotal") ? "virustotal" : HOST.includes("fortiguard") ? "fortiguard" :
     (HOST.includes("google.com") || HOST.includes("safebrowsing.google.com")) ? "google" :
     HOST.includes("netcraft") ? "netcraft" : HOST.includes("eset.com") ? "eset" :
     HOST.includes("cloudflare.com") ? "cloudflare" : HOST.includes("urlabuse") ? "urlabuse" :
@@ -570,13 +570,185 @@
     ]);
   }
 
+
+
+  function showManualLoginNotice(report) {
+    const urls = report.payload?.urls || [];
+    const isVirusTotal = VENDOR === "virustotal";
+    const vendorLabel = isVirusTotal ? "VirusTotal" : "WatchGuard";
+    const message = isVirusTotal
+      ? "VirusTotal requiere iniciar sesión. El SOC preparó y copió la URL; ingrésala manualmente en “Search or scan a URL” y pulsa “Search”."
+      : "WatchGuard requiere iniciar sesión. El SOC preparó y copió las URLs con la categoría sugerida; carga el contenido manualmente en URL Categorization.";
+    const notes = isVirusTotal
+      ? [`${urls.length} URL(s) preparada(s)`, "Búsqueda manual después del login"]
+      : [`${urls.length} URL(s) preparada(s)`, "Categoría sugerida: Phishing and Other Frauds", "Carga manual después del login"];
+    showNotice(0, notes, {
+      message,
+      warning: `${vendorLabel}: la extensión no rellena campos, no pulsa botones y no envía solicitudes. Continúa manualmente después de iniciar sesión.`
+    });
+  }
+
+
+
+  function findChoiceLabel(wanted) {
+    const target = norm(wanted);
+    const candidates = [...document.querySelectorAll("label,span,div,li")]
+      .filter(visible)
+      .filter(el => {
+        const text = norm(el.innerText || el.textContent);
+        return text === target || text.startsWith(target + " ") || text.startsWith(target + "\n");
+      })
+      .sort((a,b) => {
+        const ar=a.getBoundingClientRect(), br=b.getBoundingClientRect();
+        return (ar.width*ar.height)-(br.width*br.height);
+      });
+    for (const candidate of candidates) {
+      const label = candidate.closest("label") || candidate;
+      const control = label.matches("input") ? label :
+        label.querySelector('input[type="radio"],input[type="checkbox"],[role="radio"],[role="checkbox"]') ||
+        (label.htmlFor ? document.getElementById(label.htmlFor) : null) ||
+        (candidate.id ? document.querySelector(`[aria-labelledby~="${CSS.escape(candidate.id)}"]`) : null);
+      if (control || candidate.tagName === "LABEL") return {label, control};
+    }
+    return null;
+  }
+
+  async function chooseTextOption(wanted) {
+    const found = findChoiceLabel(wanted);
+    if (found) {
+      const {label, control} = found;
+      if (control) {
+        const isNative = control.matches('input[type="radio"],input[type="checkbox"]');
+        let selected = isNative ? !!control.checked : control.getAttribute("aria-checked") === "true";
+        if (!selected) {
+          (isNative ? label : control).click();
+          await sleep(250);
+          selected = isNative ? !!control.checked : control.getAttribute("aria-checked") === "true";
+        }
+        return selected;
+      }
+      label.click();
+      await sleep(220);
+      return true;
+    }
+    const customOption = [...document.querySelectorAll('[role="option"],[role="radio"],[role="checkbox"],button')]
+      .filter(visible)
+      .find(el => norm(el.innerText || el.textContent) === norm(wanted));
+    if (customOption) { customOption.click(); await sleep(220); return true; }
+    return false;
+  }
+
+  function findExactAction(text) {
+    const target = norm(text);
+    return [...document.querySelectorAll("button,[role='button'],input[type='submit']")]
+      .filter(visible)
+      .find(el => norm(el.innerText || el.textContent || el.value) === target) || null;
+  }
+
+  async function fillMicrosoft(report) {
+    const urls = (report.payload.urls || []).join("\n");
+    let filled = 0;
+    const notes = [];
+
+    const urlField = findField([
+      "which site do you want to report",
+      "specify urls",
+      "enter urls"
+    ]);
+    if (urlField && nativeSet(urlField, urls)) {
+      filled++;
+      notes.push(`${(report.payload.urls || []).length} URL(s)`);
+    } else {
+      notes.push("URLs: completar manualmente");
+    }
+
+    const specifyURLs = await chooseTextOption("Specify URLs");
+    if (specifyURLs) { filled++; notes.push("Specify URLs"); }
+    else notes.push("Método Specify URLs: revisar manualmente");
+
+    const phishing = await chooseTextOption("Phishing");
+    if (phishing) { filled++; notes.push("Threat: Phishing"); }
+    else notes.push("Threat: Phishing, seleccionar manualmente");
+
+    const languageControl = controls().find(el =>
+      (el.tagName === "SELECT" || el.getAttribute("role") === "combobox") &&
+      (labelText(el).includes("language") || labelText(el).includes("main language"))
+    );
+    let languageOK = false;
+    if (languageControl) {
+      languageOK = await chooseOption(languageControl, "Spanish");
+    } else {
+      languageOK = await chooseByLabel(["specify a language", "main language"], "Spanish");
+    }
+    if (languageOK) { filled++; notes.push("Language: Spanish"); }
+    else notes.push("Language: seleccionar Spanish manualmente");
+
+    showNotice(filled, [
+      ...notes,
+      "Microsoft usa CAPTCHA y requiere pulsar Submit manualmente. La extensión no resuelve CAPTCHA ni envía el reporte."
+    ]);
+  }
+
+  async function fillTrendMicro(report) {
+    const p = report.payload;
+    const url = (p.urls || [])[0] || "";
+    let filled = 0;
+    const notes = [];
+
+    let urlField = findField([
+      "please type the url that you want to check",
+      "is it safe",
+      "url that you want to check"
+    ]);
+    if (!urlField) {
+      urlField = controls().find(el => {
+        const placeholder = norm(el.getAttribute("placeholder") || "");
+        return placeholder.includes("type the url") || placeholder === "url";
+      });
+    }
+
+    if (urlField && url && nativeSet(urlField, url)) {
+      filled++;
+      notes.push("URL de consulta");
+    } else if (url) {
+      notes.push("URL: verificar la precarga o ingresar manualmente");
+    }
+
+    await sleep(250);
+    const checkButton = findExactAction("Check Now");
+    if (checkButton && !checkButton.disabled) {
+      checkButton.click();
+      filled++;
+      notes.push("Check Now");
+      showNotice(filled, [
+        ...notes,
+        "Revisa el resultado. Si corresponde, pulsa Reclassify Request y después Proceed to URL Reclassification Request.",
+        "En la solicitud, elige Safety rating: Dangerous; Content: Suggest a different category → Internet Security → Phishing.",
+        "Completa el correo del reportante, resuelve el CAPTCHA, envía y confirma el enlace recibido por email."
+      ], {
+        warning: "La búsqueda no equivale a una solicitud de reclasificación. El proceso queda pendiente hasta completar el formulario y confirmar el correo."
+      });
+      return;
+    }
+
+    showNotice(filled, [
+      ...notes,
+      "Pulsa Check Now manualmente. Después sigue Reclassify Request → Proceed to URL Reclassification Request.",
+      "Elige Dangerous e Internet Security → Phishing, completa el correo del reportante, resuelve el CAPTCHA y confirma el enlace recibido por email."
+    ], {
+      warning: "La solicitud no queda enviada ni verificada automáticamente."
+    });
+  }
+
   async function fillOther(report) {
     const p = report.payload, urls = p.urls || [], url = urls[0] || "";
     let filled = 0, notes = [];
     const put = (patterns, value, label) => {
       if (value && fillField(patterns, value)) { filled++; notes.push(label); }
     };
-    if (VENDOR === "virustotal") put(["url", "search", "buscar"], url, "URL para análisis");
+    if (VENDOR === "microsoft") { await fillMicrosoft(report); return; }
+    if (VENDOR === "trendmicro") { await fillTrendMicro(report); return; }
+    if (VENDOR === "virustotal") { showManualLoginNotice(report); return; }
     else if (VENDOR === "fortiguard") put(["url", "web filter", "lookup", "website"], url, "URL de Web Filter");
     else if (VENDOR === "netcraft") { await fillNetcraft(report); return; }
     else if (VENDOR === "eset") {
@@ -589,13 +761,13 @@
       await fillURLAbuse(report);
       return;
     } else if (VENDOR === "watchguard") {
-      put(["url", "uncategorized", "miscategorized", "website"],
-        urls.map(u => `${u}, Phishing and Other Frauds`).join("\n"), "URLs y categoría sugerida");
+      showManualLoginNotice(report);
+      return;
     }
     showNotice(filled, notes);
   }
 
-  function showNotice(count, notes) {
+  function showNotice(count, notes, options = {}) {
     const old = document.getElementById("soc-extension-autofill-notice");
     if (old) old.remove();
     const box = document.createElement("section");
@@ -603,10 +775,10 @@
     box.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:370px;background:#101b2c;color:#fff;border:1px solid #4387c8;border-radius:12px;padding:14px 16px;font:13px/1.45 system-ui;box-shadow:0 8px 30px #0006";
     const title = document.createElement("strong"); title.textContent = "SOC · Asistente de formulario";
     const msg = document.createElement("p"); msg.style.margin = "8px 0";
-    msg.textContent = count ? `Se completaron ${count} campo(s): ${notes.join(", ")}.` :
-      "No se detectaron campos compatibles. Puede que el portal haya cambiado su formulario.";
+    msg.textContent = options.message || (count ? `Se completaron ${count} campo(s): ${notes.join(", ")}.` :
+      "No se detectaron campos compatibles. Puede que el portal haya cambiado su formulario.");
     const warning = document.createElement("p"); warning.style.margin = "8px 0";
-    warning.textContent = "Revisa la URL, las selecciones y la descripción antes de enviar. No se ha enviado ningún reporte.";
+    warning.textContent = options.warning || "Revisa la URL, las selecciones y la descripción antes de enviar. No se ha enviado ningún reporte.";
     const close = document.createElement("button"); close.textContent = "Entendido";
     close.style.cssText = "background:#2866a0;color:white;border:0;border-radius:6px;padding:6px 10px;cursor:pointer";
     close.onclick = () => box.remove();
